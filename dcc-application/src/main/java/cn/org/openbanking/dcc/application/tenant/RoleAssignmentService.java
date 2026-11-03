@@ -1,5 +1,6 @@
 package cn.org.openbanking.dcc.application.tenant;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -34,6 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class RoleAssignmentService {
+
+    private static final String PLATFORM_ADMIN = "DCC_PLATFORM_ADMIN";
+    private static final String TENANT_ADMIN = "DCC_TENANT_ADMIN";
 
     public record CreateCommand(
             @NotBlank @Size(max = 128) String subject,
@@ -85,6 +89,7 @@ public class RoleAssignmentService {
     @Transactional
     public AssignmentView create(CreateCommand command) {
         requireActiveTenant(command.tenantCode());
+        requireAdministratorRoleExclusive(command.subject(), command.role());
         boolean confirmationRequired = dualControlRoles.contains(command.role());
         ScopeType scopeType = command.scopeType() == null ? ScopeType.TENANT : command.scopeType();
         String scopeCode = normalizeScopeCode(scopeType, command.scopeCode(), command.tenantCode());
@@ -95,6 +100,9 @@ public class RoleAssignmentService {
         try {
             return toView(assignments.saveAndFlush(assignment));
         } catch (DataIntegrityViolationException ex) {
+            if (isAdministratorRoleConflict(ex)) {
+                throw administratorRoleConflict(command.subject(), command.role());
+            }
             // partial unique index: this live (tenant, subject, role, scope) already exists
             throw new ConflictException("assignment already exists: subject '" + command.subject() + "', role '"
                     + command.role() + "' in tenant '" + command.tenantCode() + "'");
@@ -129,6 +137,7 @@ public class RoleAssignmentService {
             throw new ConflictException("assignment " + id + " is already confirmed by '"
                     + assignment.getConfirmedBy() + "'");
         }
+        requireAdministratorRoleExclusive(assignment.getSubject(), assignment.getRole());
         String confirmer = changeContext.boundAuthor();
         if (confirmer == null) {
             throw new ValidationException("confirmation requires an authenticated caller");
@@ -162,10 +171,14 @@ public class RoleAssignmentService {
         RoleAssignment assignment = assignments.findByIdIncludingDeleted(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("RoleAssignment", "id", id));
         if (assignment.isDeleted()) {
+            requireAdministratorRoleExclusive(assignment.getSubject(), assignment.getRole());
             assignment.restore();
             try {
                 assignments.flush();
             } catch (DataIntegrityViolationException ex) {
+                if (isAdministratorRoleConflict(ex)) {
+                    throw administratorRoleConflict(assignment.getSubject(), assignment.getRole());
+                }
                 throw new ConflictException("cannot restore assignment: a live row already grants role '"
                         + assignment.getRole() + "' to subject '" + assignment.getSubject() + "' in tenant '"
                         + assignment.getTenantCode() + "'");
@@ -178,6 +191,33 @@ public class RoleAssignmentService {
         if (!tenants.existsByCodeAndEnabledTrue(tenantCode)) {
             throw new ValidationException("tenant '" + tenantCode + "' is disabled or unknown");
         }
+    }
+
+    private void requireAdministratorRoleExclusive(String subject, String role) {
+        String opposite = switch (role) {
+            case PLATFORM_ADMIN -> TENANT_ADMIN;
+            case TENANT_ADMIN -> PLATFORM_ADMIN;
+            default -> null;
+        };
+        if (opposite != null && assignments.existsBySubjectAndRoleAndDeletedAtIsNull(subject, opposite)) {
+            throw administratorRoleConflict(subject, role);
+        }
+    }
+
+    private static ConflictException administratorRoleConflict(String subject, String role) {
+        return new ConflictException("subject '" + subject + "' cannot hold both " + PLATFORM_ADMIN + " and "
+                + TENANT_ADMIN + " (attempted " + role + ")");
+    }
+
+    private static boolean isAdministratorRoleConflict(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && "23514".equals(sql.getSQLState())
+                    && sql.getMessage() != null
+                    && sql.getMessage().contains("administrator roles are mutually exclusive")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------- tenant-scoped (tenant administrator, ADR 0005 §D5)
@@ -199,10 +239,14 @@ public class RoleAssignmentService {
                 .orElseThrow(() -> ResourceNotFoundException.of("RoleAssignment", "id", id));
         requireSameTenant(tenantCode, assignment);
         if (assignment.isDeleted()) {
+            requireAdministratorRoleExclusive(assignment.getSubject(), assignment.getRole());
             assignment.restore();
             try {
                 assignments.flush();
             } catch (DataIntegrityViolationException ex) {
+                if (isAdministratorRoleConflict(ex)) {
+                    throw administratorRoleConflict(assignment.getSubject(), assignment.getRole());
+                }
                 throw new ConflictException("cannot restore assignment: a live row already grants role '"
                         + assignment.getRole() + "' to subject '" + assignment.getSubject() + "' in tenant '"
                         + assignment.getTenantCode() + "'");

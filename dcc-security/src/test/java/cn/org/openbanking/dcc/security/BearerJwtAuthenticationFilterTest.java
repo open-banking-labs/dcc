@@ -373,4 +373,57 @@ class BearerJwtAuthenticationFilterTest {
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).contains("directory_identity_required");
     }
+
+    @Test
+    void aTokenCannotCarryBothAdministratorRoles() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer "
+                + sign("alice", "tenant-a", List.of("DCC_PLATFORM_ADMIN", "DCC_TENANT_ADMIN")));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chained = new AtomicBoolean(false);
+
+        filter.doFilter(request, response, (req, res) -> chained.set(true));
+
+        assertThat(chained).isFalse();
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("incompatible_administrator_roles");
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void claimAndDirectoryRolesCannotCombineIntoBothAdministratorRoles() throws Exception {
+        DccSecurityProperties props = new DccSecurityProperties();
+        props.setJwtSecret(secret);
+        props.setDirectoryMode(true);
+        DirectoryAccessPolicy assignedTenantAdmin = new DirectoryAccessPolicy() {
+            @Override
+            public boolean isMember(String subject, String tenantId) {
+                return "charlie".equals(subject) && "tenant-a".equals(tenantId);
+            }
+
+            @Override
+            public Set<String> assignedRoles(String subject, String tenantId) {
+                return Set.of("DCC_TENANT_ADMIN");
+            }
+
+            @Override
+            public Set<String> assignedRoles(String subject, String tenantId, String scopeType,
+                    String scopeCode, Long targetId) {
+                return Set.of();
+            }
+        };
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + sign("charlie", "tenant-a", List.of("DCC_PLATFORM_ADMIN")));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chained = new AtomicBoolean(false);
+
+        new BearerJwtAuthenticationFilter(decoder, props, new ConfigRolePermissionResolver(props),
+                assignedTenantAdmin)
+                .doFilter(request, response, (req, res) -> chained.set(true));
+
+        assertThat(chained).isFalse();
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("incompatible_administrator_roles");
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
 }

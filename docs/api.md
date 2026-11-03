@@ -91,6 +91,11 @@ recorded immediately but confers nothing until a different subject calls
 `POST /api/directory/role-assignments/{id}/confirm` (platform) or
 `POST /api/role-assignments/{id}/confirm` (tenant).
 
+The two administrator roles are also **mutually exclusive** for one subject. Granting either
+role while the other is live returns `409`, in both grant directions and on restore. Authentication
+rejects a token/directory union that contains both roles (`403 incompatible_administrator_roles`),
+and a database trigger rejects direct or concurrent writes that bypass the service.
+
 Deletes are **logical** (retention): `DELETE /api/{resource}/{id}` marks the row deleted,
 keeps it (and its version history) for the retention period, and records the change in the
 append-only audit trail. Each deletable resource also exposes

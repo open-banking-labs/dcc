@@ -9,8 +9,10 @@ import { LoginPage } from './auth/LoginPage'
 import { useSession } from './auth/session'
 import { FullPageMessage } from './components/common/FullPageMessage'
 import { RequirePermission } from './components/common/RequirePermission'
-import { LoadingState } from './components/feedback/StateViews'
+import { ErrorState, LoadingState } from './components/feedback/StateViews'
+import { useResourceContext } from './hooks/useResourceContext'
 import { PERMISSION } from './lib/permissions'
+import { tenantSetupState } from './lib/tenantSetup'
 import { NotFoundPage } from './pages/NotFound'
 
 /** 按需加载页面组件（具名导出 → React.lazy），配合 AppLayout 的 Suspense 做代码分割。 */
@@ -52,6 +54,7 @@ const GenerationPage = lazyPage(() => import('./pages/generation/GenerationPage'
 const TenantsPage = lazyPage(() => import('./pages/tenants/TenantsPage'), 'TenantsPage')
 const EnvironmentsPage = lazyPage(() => import('./pages/environments/EnvironmentsPage'), 'EnvironmentsPage')
 const ApplicationsPage = lazyPage(() => import('./pages/applications/ApplicationsPage'), 'ApplicationsPage')
+const SetupPage = lazyPage(() => import('./pages/setup/SetupPage'), 'SetupPage')
 const AuditPage = lazyPage(() => import('./pages/audit/AuditPage'), 'AuditPage')
 const CasesPage = lazyPage(() => import('./pages/cases/CasesPage'), 'CasesPage')
 const DirectoryPage = lazyPage(() => import('./pages/directory/DirectoryPage'), 'DirectoryPage')
@@ -63,11 +66,28 @@ const DirectoryPage = lazyPage(() => import('./pages/directory/DirectoryPage'), 
  */
 function HomePage() {
   const { permissions, permissionsLoading } = useSession()
+  const resources = useResourceContext()
   if (permissionsLoading) {
     return <div className="p-6"><LoadingState /></div>
   }
   if (permissions.length === 0) {
     return <Navigate to="/no-access" replace />
+  }
+  if (permissions.includes(PERMISSION.topologyRead)) {
+    const state = tenantSetupState(resources)
+    if (state === 'loading') {
+      return <div className="p-6"><LoadingState text="正在加载租户资源…" /></div>
+    }
+    if (state === 'error') {
+      return (
+        <div className="p-6">
+          <ErrorState message={resources.error ?? '加载环境/应用失败'} onRetry={resources.reload} />
+        </div>
+      )
+    }
+    if (state === 'needs-setup') {
+      return <Navigate to="/setup" replace />
+    }
   }
   return <DashboardPage />
 }
@@ -119,6 +139,7 @@ export const router = createBrowserRouter([
           { path: 'tenants', element: <RequirePermission permission={PERMISSION.tenantAdmit}><TenantsPage /></RequirePermission> },
           { path: 'environments', element: <RequirePermission permission={PERMISSION.topologyRead}><EnvironmentsPage /></RequirePermission> },
           { path: 'applications', element: <RequirePermission permission={PERMISSION.topologyRead}><ApplicationsPage /></RequirePermission> },
+          { path: 'setup', element: <RequirePermission permission={PERMISSION.topologyRead}><SetupPage /></RequirePermission> },
           { path: 'cases', element: <RequirePermission permission={PERMISSION.caseRead}><CasesPage /></RequirePermission> },
           { path: 'audit', element: <RequirePermission permission={PERMISSION.auditBusiness}><AuditPage /></RequirePermission> },
           { path: 'platform/audit', element: <RequirePermission permission={PERMISSION.auditPlatform}><AuditPage /></RequirePermission> },

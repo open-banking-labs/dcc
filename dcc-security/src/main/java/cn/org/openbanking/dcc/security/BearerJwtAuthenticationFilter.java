@@ -113,6 +113,11 @@ public class BearerJwtAuthenticationFilter extends OncePerRequestFilter {
                         }
                     }
                 }
+                if (roleSet.contains("DCC_PLATFORM_ADMIN") && roleSet.contains("DCC_TENANT_ADMIN")) {
+                    reject(response, "incompatible_administrator_roles",
+                            "a subject cannot hold both DCC_PLATFORM_ADMIN and DCC_TENANT_ADMIN");
+                    return;
+                }
                 InternalIdentity identity = new InternalIdentity(subject, tenant, roleSet);
                 Set<String> granted = new LinkedHashSet<>(rolePermissionResolver.authoritiesFor(roleSet));
                 granted.addAll(breakGlassAuthorities(request, subject));

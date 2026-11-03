@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { PermissionGate } from '@/components/common/PermissionGate'
 import { PERMISSION } from '@/lib/permissions'
 import { useAsync } from '@/hooks/useAsync'
+import { useResourceContext } from '@/hooks/useResourceContext'
 import { dash, formatDateTime } from '@/lib/format'
 import type { ApplicationView } from '@/types'
 
@@ -27,6 +28,7 @@ const EMPTY: FormState = { code: '', name: '', description: '' }
 
 export function ApplicationsPage() {
   const toast = useToast()
+  const { reload: reloadResources } = useResourceContext()
   const { data, loading, error, reload } = useAsync(() => applicationsApi.list(), [])
   const rows = data ?? []
 
@@ -76,6 +78,7 @@ export function ApplicationsPage() {
       }
       setDialogOpen(false)
       reload()
+      reloadResources()
     } catch (err) {
       toast.error('保存失败', err instanceof Error ? err.message : undefined)
     } finally {
@@ -91,6 +94,7 @@ export function ApplicationsPage() {
       toast.success('已删除', deleteTarget.code)
       setDeleteTarget(null)
       reload()
+      reloadResources()
     } catch (err) {
       toast.error('删除失败', err instanceof Error ? err.message : undefined)
     } finally {

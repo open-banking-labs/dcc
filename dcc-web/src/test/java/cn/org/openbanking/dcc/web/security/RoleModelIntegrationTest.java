@@ -3,6 +3,8 @@ package cn.org.openbanking.dcc.web.security;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,8 +12,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -28,6 +38,8 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -60,6 +72,8 @@ class RoleModelIntegrationTest extends AbstractIntegrationTest {
     private TenantApplicationService applicationService;
     @Autowired
     private RoleAssignmentService assignments;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private String token(String subject, String tenant, String... roles) {
         SecretKey key = new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
@@ -239,5 +253,112 @@ class RoleModelIntegrationTest extends AbstractIntegrationTest {
                         .param("target", "PUBLISHED").header("Authorization", bob))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
+    }
+
+    @Test
+    void administratorRolesAreMutuallyExclusiveOnTheDirectorySurface() throws Exception {
+        String tenant = newTenant();
+        String auth = "Bearer " + token("bootstrap", tenant, "DCC_PLATFORM_ADMIN");
+        String platformFirst = "platform-first-" + UUID.randomUUID();
+        String tenantFirst = "tenant-first-" + UUID.randomUUID();
+
+        mockMvc.perform(post("/api/directory/role-assignments").header("Authorization", auth)
+                        .contentType("application/json")
+                        .content("{\"subject\":\"" + platformFirst + "\",\"tenantCode\":\"" + tenant
+                                + "\",\"role\":\"DCC_PLATFORM_ADMIN\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/directory/role-assignments").header("Authorization", auth)
+                        .contentType("application/json")
+                        .content("{\"subject\":\"" + platformFirst + "\",\"tenantCode\":\"" + tenant
+                                + "\",\"role\":\"DCC_TENANT_ADMIN\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("cannot hold both")));
+
+        mockMvc.perform(post("/api/directory/role-assignments").header("Authorization", auth)
+                        .contentType("application/json")
+                        .content("{\"subject\":\"" + tenantFirst + "\",\"tenantCode\":\"" + tenant
+                                + "\",\"role\":\"DCC_TENANT_ADMIN\"}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/directory/role-assignments").header("Authorization", auth)
+                        .contentType("application/json")
+                        .content("{\"subject\":\"" + tenantFirst + "\",\"tenantCode\":\"" + tenant
+                                + "\",\"role\":\"DCC_PLATFORM_ADMIN\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("cannot hold both")));
+    }
+
+    @Test
+    void databaseRejectsAdministratorRoleConflictEvenWhenTheServiceIsBypassed() {
+        String tenant = newTenant();
+        String subject = "raw-" + UUID.randomUUID();
+        jdbc.update("""
+                insert into role_assignment (subject, tenant_code, role, scope_type, created_at, updated_at)
+                values (?, ?, 'DCC_PLATFORM_ADMIN', 'TENANT', now(), now())
+                """, subject, tenant);
+
+        assertThatThrownBy(() -> jdbc.update("""
+                insert into role_assignment (subject, tenant_code, role, scope_type, created_at, updated_at)
+                values (?, ?, 'DCC_TENANT_ADMIN', 'TENANT', now(), now())
+                """, subject, tenant))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("administrator roles are mutually exclusive");
+    }
+
+    @Test
+    void databaseSerializesConcurrentAdministratorRoleGrants() throws Exception {
+        String tenant = newTenant();
+        String subject = "concurrent-" + UUID.randomUUID();
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<Throwable> platform = executor.submit(
+                    grantAdministratorRole(tenant, subject, "DCC_PLATFORM_ADMIN", ready, start));
+            Future<Throwable> tenantAdmin = executor.submit(
+                    grantAdministratorRole(tenant, subject, "DCC_TENANT_ADMIN", ready, start));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            List<Throwable> results = Arrays.asList(
+                    platform.get(10, TimeUnit.SECONDS),
+                    tenantAdmin.get(10, TimeUnit.SECONDS));
+            Throwable conflict = results.stream().filter(Objects::nonNull).findFirst().orElseThrow();
+            assertThat(conflict).isInstanceOf(DataIntegrityViolationException.class);
+            assertThat(conflict).hasMessageContaining("administrator roles are mutually exclusive");
+            assertThat(results).filteredOn(Objects::isNull).hasSize(1);
+        } catch (ExecutionException error) {
+            throw new AssertionError("concurrent grant task failed unexpectedly", error.getCause());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private Callable<Throwable> grantAdministratorRole(String tenant, String subject, String role,
+            CountDownLatch ready, CountDownLatch start) {
+        return () -> {
+            ready.countDown();
+            start.await();
+            try {
+                jdbc.update("""
+                        insert into role_assignment
+                            (subject, tenant_code, role, scope_type, created_at, updated_at)
+                        values (?, ?, ?, 'TENANT', now(), now())
+                        """, subject, tenant, role);
+                return null;
+            } catch (Throwable error) {
+                return error;
+            }
+        };
+    }
+
+    @Test
+    void authenticationRejectsBothAdministratorRolesFromTheToken() throws Exception {
+        String tenant = newTenant();
+
+        mockMvc.perform(get("/api/me").header("Authorization", "Bearer "
+                        + token("both", tenant, "DCC_PLATFORM_ADMIN", "DCC_TENANT_ADMIN")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("incompatible_administrator_roles"));
     }
 }

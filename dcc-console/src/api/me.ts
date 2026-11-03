@@ -15,6 +15,8 @@ export const meApi = {
 
 export interface EffectivePermissions {
   permissions: string[]
+  subject: string | null
+  tenant: string | null
   /** 当前 token 的权限仍在解析中；此时不得据此判定“无权限”。 */
   loading: boolean
 }
@@ -27,7 +29,12 @@ export interface EffectivePermissions {
 export function useEffectivePermissions(
   token: string | null | undefined,
 ): EffectivePermissions {
-  const [result, setResult] = useState<{ token: string; permissions: string[] } | null>(null)
+  const [result, setResult] = useState<{
+    token: string
+    permissions: string[]
+    subject: string | null
+    tenant: string | null
+  } | null>(null)
   const [pendingToken, setPendingToken] = useState<string | null>(null)
 
   useEffect(() => {
@@ -41,10 +48,17 @@ export function useEffectivePermissions(
     meApi
       .get(token)
       .then((me) => {
-        if (!cancelled) setResult({ token, permissions: me.permissions ?? [] })
+        if (!cancelled) {
+          setResult({
+            token,
+            permissions: me.permissions ?? [],
+            subject: me.subject ?? null,
+            tenant: me.tenant ?? null,
+          })
+        }
       })
       .catch(() => {
-        if (!cancelled) setResult({ token, permissions: [] })
+        if (!cancelled) setResult({ token, permissions: [], subject: null, tenant: null })
       })
       .finally(() => {
         if (!cancelled) setPendingToken(null)
@@ -54,9 +68,11 @@ export function useEffectivePermissions(
     }
   }, [token])
 
-  const current = token && result?.token === token ? result.permissions : null
+  const current = token && result?.token === token ? result : null
   return {
-    permissions: current ?? [],
+    permissions: current?.permissions ?? [],
+    subject: current?.subject ?? null,
+    tenant: current?.tenant ?? null,
     loading: Boolean(token) && (pendingToken === token || current === null),
   }
 }

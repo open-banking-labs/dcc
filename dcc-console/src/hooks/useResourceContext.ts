@@ -10,6 +10,7 @@ export interface ResourceContextValue {
   applicationId: number | null
   loading: boolean
   error: string | null
+  reload: () => void
   setEnvironmentId: (id: number | null) => void
   setApplicationId: (id: number | null) => void
 }

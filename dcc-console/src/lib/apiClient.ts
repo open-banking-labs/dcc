@@ -2,7 +2,8 @@ import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 
 import type { ApiError } from '@/types/common'
 
-import { getAccessToken, notifyUnauthorized } from './authToken'
+import { getAccessToken, getRequestScope, notifyUnauthorized } from './authToken'
+import { scopeHeader } from './resourceScope'
 
 const baseURL = import.meta.env.VITE_API_BASE ?? '/api'
 
@@ -29,12 +30,8 @@ apiClient.interceptors.request.use((config) => {
   if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`
   }
-  const environmentCode = localStorage.getItem('dcc.environmentCode')
-  const applicationCode = localStorage.getItem('dcc.applicationCode')
-  const scope = [
-    environmentCode ? `environment=${environmentCode}` : null,
-    applicationCode ? `application=${applicationCode}` : null,
-  ].filter(Boolean).join(';')
+  const { environmentCode, applicationCode } = getRequestScope()
+  const scope = scopeHeader(environmentCode, applicationCode)
   if (scope) {
     config.headers['X-DCC-Scope'] = scope
   }

@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 
-import { setAccessToken, setUnauthorizedHandler } from '@/lib/authToken'
+import { setAccessToken, setRequestScope, setUnauthorizedHandler } from '@/lib/authToken'
 
 import { useSession } from './session'
 
@@ -11,9 +11,10 @@ import { useSession } from './session'
 export function AuthTokenSync() {
   const session = useSession()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setAccessToken(session.accessToken)
-  }, [session.accessToken])
+    setRequestScope(null, null)
+  }, [session.accessToken, session.subject, session.tenant])
 
   useEffect(() => {
     setUnauthorizedHandler(() => session.signin())

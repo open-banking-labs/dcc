@@ -21,6 +21,8 @@ export interface Session {
   displayName: string
   roles: string[]
   permissions: string[]
+  subject: string | null
+  tenant: string | null
   /** `/api/me` 权限仍在加载；此时不得渲染“无权限”结论。 */
   permissionsLoading: boolean
   accessToken: string | null
@@ -57,7 +59,7 @@ function OidcSessionBridge({ children }: { children: ReactNode }) {
   const auth = useAuth()
   const token = auth.user?.access_token ?? null
   const roles = useMemo(() => extractRoles(token ?? undefined), [token])
-  const { permissions, loading: permissionsLoading } = useEffectivePermissions(token)
+  const { permissions, loading: permissionsLoading, subject, tenant } = useEffectivePermissions(token)
 
   const value = useMemo<Session>(() => {
     const profile = auth.user?.profile
@@ -73,13 +75,15 @@ function OidcSessionBridge({ children }: { children: ReactNode }) {
         '用户',
       roles,
       permissions,
+      subject,
+      tenant,
       permissionsLoading,
       accessToken: token,
       returnTo: (auth.user?.state as { returnTo?: string } | undefined)?.returnTo ?? '/',
       signin: () => void auth.signinRedirect(),
       signout: () => void auth.signoutRedirect(),
     }
-  }, [auth, roles, permissions, permissionsLoading, token])
+  }, [auth, roles, permissions, subject, tenant, permissionsLoading, token])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 
@@ -93,7 +97,7 @@ function DevSessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const roles = useMemo(() => extractRoles(token ?? undefined), [token])
-  const { permissions, loading: permissionsLoading } = useEffectivePermissions(token)
+  const { permissions, loading: permissionsLoading, subject, tenant } = useEffectivePermissions(token)
 
   const value = useMemo<Session>(() => {
     const payload = decodeJwtPayload(token ?? undefined)
@@ -105,6 +109,8 @@ function DevSessionProvider({ children }: { children: ReactNode }) {
       displayName: (payload?.sub as string) ?? '本地开发',
       roles,
       permissions,
+      subject,
+      tenant,
       permissionsLoading,
       accessToken: token,
       returnTo: '/',
@@ -112,7 +118,7 @@ function DevSessionProvider({ children }: { children: ReactNode }) {
       signout: () => setDevToken(null),
       setDevToken,
     }
-  }, [token, roles, permissions, permissionsLoading, setDevToken])
+  }, [token, roles, permissions, subject, tenant, permissionsLoading, setDevToken])
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

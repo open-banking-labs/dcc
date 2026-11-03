@@ -25,6 +25,8 @@ public interface RoleAssignmentRepository
     List<RoleAssignment> findAllBySubjectAndTenantCodeAndScopeTypeAndScopeCode(
             String subject, String tenantCode, ScopeType scopeType, String scopeCode);
 
+    boolean existsBySubjectAndRoleAndDeletedAtIsNull(String subject, String role);
+
     /**
      * Filtered, paged search, newest first; any parameter may be {@code null}.
      *

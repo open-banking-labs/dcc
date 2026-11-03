@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
+import java.sql.SQLException;
 
 import cn.org.openbanking.dcc.application.common.ChangeContext;
 import cn.org.openbanking.dcc.core.common.error.ConflictException;
@@ -77,6 +78,58 @@ class RoleAssignmentServiceTest {
     }
 
     @Test
+    void createRejectsTenantAdminWhenPlatformAdminAlreadyExists() {
+        when(tenants.existsByCodeAndEnabledTrue("t-a")).thenReturn(true);
+        when(assignments.existsBySubjectAndRoleAndDeletedAtIsNull("user-1", "DCC_PLATFORM_ADMIN"))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(
+                new RoleAssignmentService.CreateCommand("user-1", "t-a", "DCC_TENANT_ADMIN")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("cannot hold both");
+        org.mockito.Mockito.verify(assignments, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createRejectsPlatformAdminWhenTenantAdminAlreadyExists() {
+        when(tenants.existsByCodeAndEnabledTrue("t-a")).thenReturn(true);
+        when(assignments.existsBySubjectAndRoleAndDeletedAtIsNull("user-1", "DCC_TENANT_ADMIN"))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(
+                new RoleAssignmentService.CreateCommand("user-1", "t-a", "DCC_PLATFORM_ADMIN")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("cannot hold both");
+        org.mockito.Mockito.verify(assignments, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createMapsTheDatabaseExclusivityTriggerToAConflict() {
+        when(tenants.existsByCodeAndEnabledTrue("t-a")).thenReturn(true);
+        when(assignments.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException(
+                "constraint violation",
+                new SQLException("administrator roles are mutually exclusive for subject user-1", "23514")));
+
+        assertThatThrownBy(() -> service.create(
+                new RoleAssignmentService.CreateCommand("user-1", "t-a", "DCC_TENANT_ADMIN")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("cannot hold both");
+    }
+
+    @Test
+    void confirmationRejectsAnIncompatibleAdministratorGrant() {
+        RoleAssignment assignment = new RoleAssignment("user-1", "t-a", "DCC_PLATFORM_ADMIN");
+        assignment.setConfirmationRequired(true);
+        when(assignments.findById(3L)).thenReturn(Optional.of(assignment));
+        when(assignments.existsBySubjectAndRoleAndDeletedAtIsNull("user-1", "DCC_TENANT_ADMIN"))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service.confirm(3L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("cannot hold both");
+    }
+
+    @Test
     void deleteMarksTheRowDeletedInsteadOfRemovingIt() {
         RoleAssignment assignment = new RoleAssignment("user-1", "t-a", "DCC_MAINTAINER");
         when(assignments.findById(3L)).thenReturn(Optional.of(assignment));
@@ -103,5 +156,19 @@ class RoleAssignmentServiceTest {
 
         assertThatThrownBy(() -> service.restore(3L)).isInstanceOf(ConflictException.class);
         verify(assignments).flush();
+    }
+
+    @Test
+    void restoreRejectsAnIncompatibleAdministratorGrantBeforeFlushing() {
+        RoleAssignment assignment = new RoleAssignment("user-1", "t-a", "DCC_TENANT_ADMIN");
+        assignment.markDeleted("system", "revoke");
+        when(assignments.findByIdIncludingDeleted(3L)).thenReturn(Optional.of(assignment));
+        when(assignments.existsBySubjectAndRoleAndDeletedAtIsNull("user-1", "DCC_PLATFORM_ADMIN"))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service.restore(3L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("cannot hold both");
+        org.mockito.Mockito.verify(assignments, org.mockito.Mockito.never()).flush();
     }
 }

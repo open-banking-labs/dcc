@@ -1,9 +1,13 @@
 import { Boxes } from 'lucide-react'
 import { Suspense } from 'react'
 
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 
-import { LoadingState } from '@/components/feedback/StateViews'
+import { useSession } from '@/auth/session'
+import { ErrorState, LoadingState } from '@/components/feedback/StateViews'
+import { useResourceContext } from '@/hooks/useResourceContext'
+import { PERMISSION } from '@/lib/permissions'
+import { isTenantWorkspacePath, tenantSetupState } from '@/lib/tenantSetup'
 
 import { AnnouncementTicker } from './AnnouncementTicker'
 import { Breadcrumbs } from './Breadcrumbs'
@@ -16,6 +20,27 @@ import { UserMenu } from './UserMenu'
  * 顶栏全宽，内容区独立滚动；移动端导航收进顶栏左侧的抽屉。
  */
 export function AppLayout() {
+  const { permissions, permissionsLoading } = useSession()
+  const resources = useResourceContext()
+  const location = useLocation()
+  const workspacePath = !permissionsLoading
+    && permissions.includes(PERMISSION.topologyRead)
+    && isTenantWorkspacePath(location.pathname)
+  const setupState = workspacePath ? tenantSetupState(resources) : null
+
+  let content = <Outlet />
+  if (setupState === 'loading') {
+    content = <div className="p-6"><LoadingState text="正在加载租户资源…" /></div>
+  } else if (setupState === 'error') {
+    content = (
+      <div className="p-6">
+        <ErrorState message={resources.error ?? '加载环境/应用失败'} onRetry={resources.reload} />
+      </div>
+    )
+  } else if (setupState === 'needs-setup') {
+    content = <Navigate to="/setup" replace />
+  }
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas">
       <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-header-border bg-header px-3 text-header-foreground sm:gap-3 sm:px-4">
@@ -55,7 +80,7 @@ export function AppLayout() {
                 </div>
               }
             >
-              <Outlet />
+              {content}
             </Suspense>
           </main>
         </div>

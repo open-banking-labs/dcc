@@ -4,6 +4,7 @@
  */
 let accessToken: string | null = null
 let unauthorizedHandler: (() => void) | null = null
+let requestScope = { environmentCode: null as string | null, applicationCode: null as string | null }
 
 export function setAccessToken(token: string | null): void {
   accessToken = token
@@ -11,6 +12,18 @@ export function setAccessToken(token: string | null): void {
 
 export function getAccessToken(): string | null {
   return accessToken
+}
+
+/** 当前会话的请求 scope；身份变化时必须先清空，再等新资源加载完成。 */
+export function setRequestScope(
+  environmentCode: string | null,
+  applicationCode: string | null,
+): void {
+  requestScope = { environmentCode, applicationCode }
+}
+
+export function getRequestScope(): Readonly<typeof requestScope> {
+  return requestScope
 }
 
 /** OIDC 层注册：收到 401 时触发重新登录。 */

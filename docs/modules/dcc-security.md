@@ -33,6 +33,10 @@
 | `directory-mode` | `false` | Token is identity-only: membership gate + directory role union (ADR 0003). Requires a `DirectoryAccessPolicy` bean; startup fails without one when enabled. |
 | `cors.allowed-origins` | `[]` | Allowed origins; empty disables CORS |
 
+`DCC_PLATFORM_ADMIN` and `DCC_TENANT_ADMIN` cannot be held by the same subject. The
+application checks creations, confirmations and restores; the authentication filter rejects the
+combined role set; and a PostgreSQL trigger protects direct or concurrent writes.
+
 ### Scope note
 
 `dcc-security` only **verifies** tokens (issued by the identity provider); it does not

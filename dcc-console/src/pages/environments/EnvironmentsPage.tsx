@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { PermissionGate } from '@/components/common/PermissionGate'
 import { PERMISSION } from '@/lib/permissions'
 import { useAsync } from '@/hooks/useAsync'
+import { useResourceContext } from '@/hooks/useResourceContext'
 import { dash, formatDateTime } from '@/lib/format'
 import type { EnvironmentView } from '@/types'
 
@@ -27,6 +28,7 @@ const EMPTY: FormState = { code: '', name: '', description: '', sortOrder: null 
 
 export function EnvironmentsPage() {
   const toast = useToast()
+  const { reload: reloadResources } = useResourceContext()
   const { data, loading, error, reload } = useAsync(() => environmentsApi.list(), [])
   const rows = data ?? []
 
@@ -82,6 +84,7 @@ export function EnvironmentsPage() {
       }
       setDialogOpen(false)
       reload()
+      reloadResources()
     } catch (err) {
       toast.error('保存失败', err instanceof Error ? err.message : undefined)
     } finally {
@@ -97,6 +100,7 @@ export function EnvironmentsPage() {
       toast.success('已删除', deleteTarget.code)
       setDeleteTarget(null)
       reload()
+      reloadResources()
     } catch (err) {
       toast.error('删除失败', err instanceof Error ? err.message : undefined)
     } finally {

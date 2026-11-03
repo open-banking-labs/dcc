@@ -371,7 +371,11 @@ dcc:
    `POST /api/directory/role-assignments/{id}/confirm`（或租户侧 `/api/role-assignments/{id}/confirm`）
    确认后才生效。授予人自己确认 → 409。`confirmation_required` 落在行上，因此策略无需读配置。
    **部署前置条件**：至少两个平台管理员（否则无法引导出任何租户管理员）。
-5. **数据库驱动解析器**：`dcc.security.resolver-mode: config|database`（默认 `config`，行为不变）。
+5. **管理员角色互斥**：同一主体不得同时持有 `DCC_PLATFORM_ADMIN` 与
+   `DCC_TENANT_ADMIN`。服务层拒绝创建、确认与恢复；认证层拒绝 token claim 与目录授权的并集；
+   数据库触发器拒绝绕过接口的直接写入与并发写入。迁移遇到存量冲突会中止部署，
+   要求人工先移除其中一个角色，绝不自动删权。
+6. **数据库驱动解析器**：`dcc.security.resolver-mode: config|database`（默认 `config`，行为不变）。
    `database` 时由平台级表 `role_permission(role, permission)` 提供映射，
    `ConfigRolePermissionResolver` 不再注册——表成为唯一权威，未映射的角色一个权限都不给
    （未映射的角色名一个权限都不给，这正是"闭合词表"的部署想要的）。表的改动同样进审计与保留期。

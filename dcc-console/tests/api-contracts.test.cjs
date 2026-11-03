@@ -111,21 +111,55 @@ test('effective permissions cannot leak across token changes or failed requests'
   const render = (token) => {
     cursor = 0
     const result = useEffectivePermissions(token)
-    return { permissions: Array.from(result.permissions), loading: result.loading }
+    return {
+      permissions: Array.from(result.permissions),
+      subject: result.subject,
+      tenant: result.tenant,
+      loading: result.loading,
+    }
   }
-  assert.deepEqual(render('first'), { permissions: [], loading: true })
+  assert.deepEqual(render('first'), {
+    permissions: [],
+    subject: null,
+    tenant: null,
+    loading: true,
+  })
   const cleanup = effect()
   assert.equal(pending[0].config.headers.Authorization, 'Bearer first')
-  pending[0].resolve({ permissions: ['directory.write.platform'] })
+  pending[0].resolve({
+    permissions: ['directory.write.platform'],
+    subject: 'alice',
+    tenant: 'tenant-a',
+  })
   await new Promise(setImmediate)
-  assert.deepEqual(render('first'), { permissions: ['directory.write.platform'], loading: false })
-  assert.deepEqual(render('second'), { permissions: [], loading: true })
+  assert.deepEqual(render('first'), {
+    permissions: ['directory.write.platform'],
+    subject: 'alice',
+    tenant: 'tenant-a',
+    loading: false,
+  })
+  assert.deepEqual(render('second'), {
+    permissions: [],
+    subject: null,
+    tenant: null,
+    loading: true,
+  })
   cleanup()
   effect()
   pending[1].reject(new Error('offline'))
   await new Promise(setImmediate)
-  assert.deepEqual(render('second'), { permissions: [], loading: false })
-  assert.deepEqual(render(null), { permissions: [], loading: false })
+  assert.deepEqual(render('second'), {
+    permissions: [],
+    subject: null,
+    tenant: null,
+    loading: false,
+  })
+  assert.deepEqual(render(null), {
+    permissions: [],
+    subject: null,
+    tenant: null,
+    loading: false,
+  })
 })
 
 test('standards query, summaries and export jobs keep their scope and server paging', async () => {
