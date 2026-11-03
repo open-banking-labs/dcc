@@ -70,9 +70,9 @@ Two facts shaped the design:
   not rewrite history. A report-only scheduled sweep (`dcc.audit.sweep-enabled`) counts
   and flags entries past their cutoff for compliance reporting; nothing is purged until an
   explicitly approved process exists.
-- Database-level hardening lives in migration
-  `V20261016000300__audit_tenant_index_retention_and_immutability.sql`: the history index
-  is tenant-scoped (`tenant_id, entity_type, entity_id, id`, plus a partial platform index),
-  and `UPDATE`/`DELETE` on `audit_log` are revoked from `PUBLIC`.
+- Database-level hardening lives in the consolidated baseline
+  `V20261103161833__baseline.sql`: the history index is tenant-scoped
+  (`tenant_id, entity_type, entity_id, id`, plus a partial platform index), and
+  `UPDATE`/`DELETE` on `audit_log` are revoked from `PUBLIC`.
 - The audit trail is written by the application; the revoke above makes the trail
   immutable at the database level as well (the table owner retains rights for maintenance).

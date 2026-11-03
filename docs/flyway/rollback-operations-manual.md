@@ -17,6 +17,7 @@ How to undo a database change in DCC.
 | Bad change reached production | **A. Forward fix** (preferred) |
 | Data corrupted or lost | **B. Point-in-time restore** |
 | Local dev environment only | **C. Clean and re-migrate** |
+| Migration files were consolidated into a new baseline | **D. Rebaseline the history table** |
 
 ---
 
@@ -73,6 +74,59 @@ docker-compose --env-file env/dev.env down -v
 > `application-prod.yml` sets `spring.flyway.clean-disabled: true`, so
 > `flyway clean` — which drops every object in the schema — cannot run against
 > prod even by mistake. Do not flip this setting.
+
+---
+
+## D. Rebaseline after the schema squash
+
+On 2026-11-03 the pre-release migration chain was consolidated into
+`V20261103161833__baseline.sql`. The baseline captures the complete schema at
+that point; the old `V2026...` files no longer exist. A database that used the
+old chain must have its Flyway history replaced before the new application can
+start.
+
+### Existing database (preserve data)
+
+Use this only when the database schema already matches the consolidated
+baseline. A database upgraded through every old migration does match.
+
+1. Take a backup and stop `dcc-web` plus every other schema writer.
+2. Verify the schema in a restored copy or staging database before touching
+   production.
+3. Drop only the Flyway ledger:
+
+   ```bash
+   psql "$DCC_DATABASE_URL" -c 'DROP TABLE flyway_schema_history;'
+   ```
+
+4. Start `dcc-web`. The schema is non-empty and has no history, so
+   `baseline-on-migrate: true` records a baseline at `20261103161833` and skips
+   the baseline SQL. Existing data is not touched.
+5. Verify the ledger:
+
+   ```sql
+   SELECT version, description, type, success
+   FROM flyway_schema_history
+   ORDER BY installed_rank;
+   ```
+
+   There must be one successful `BASELINE` row at version `20261103161833`.
+
+Do not drop the history table while the application is writing, and do not
+hand-edit history rows. If the live schema has drifted from the baseline, stop
+and fix the drift first; baselining a mismatched schema only hides it.
+
+### Fresh or disposable database
+
+For an empty database, drop the schema and let Flyway execute the baseline:
+
+```bash
+psql "$DCC_DATABASE_URL" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+```
+
+Then start `dcc-web`. For Docker dev, run
+`docker-compose --env-file env/dev.env down -v`, then
+`./scripts/dcc-start.sh`.
 
 ---
 

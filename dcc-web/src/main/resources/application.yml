@@ -17,7 +17,7 @@ spring:
     sql-migration-separator: __
     sql-migration-prefix: V
     sql-migration-suffixes: .sql
-    baseline-version: 20260901000000
+    baseline-version: 20261103161833
     baseline-on-migrate: true
     out-of-order: false
     table: flyway_schema_history
