@@ -28,7 +28,7 @@ public class FlywayConfig {
     //         .dataSource(dataSource)
     //         .locations("classpath:db/migration/ddl", "classpath:db/migration/dml")
     //         .baselineOnMigrate(true)
-    //         .baselineVersion("20260101000000")
+    //         .baselineVersion("20261103161833")
     //         .load();
     // }
 
