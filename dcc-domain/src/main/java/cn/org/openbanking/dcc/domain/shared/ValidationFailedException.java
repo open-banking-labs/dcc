@@ -13,4 +13,9 @@ public final class ValidationFailedException extends DomainException {
     public ValidationFailedException(String message, List<String> violations) {
         super(ErrorCode.VALIDATION_FAILED, message, Map.of("violations", List.copyOf(violations)));
     }
+
+    /** Structured violations, used by governance rules where each item is a map. */
+    public ValidationFailedException(String message, Map<String, Object> details) {
+        super(ErrorCode.VALIDATION_FAILED, message, Map.copyOf(details));
+    }
 }
