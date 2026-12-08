@@ -1,76 +1,38 @@
+# DCC v2 · Data Contract Center
 
-# DCC — Data Contract Center
+元数据平台。以元数据为唯一事实源，同时提供 Web 和 MCP 两种入口，
+供人和编码 Agent 查询、校验、生成、追溯。
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://adoptium.net/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Status](https://img.shields.io/badge/Status-Alpha-orange.svg)]()
+> 本仓库正在整体重写：`main` 是 v1（冻结），`v2` 是目标实现。
+> 目标与范围见 [docs/PLAN.md](docs/PLAN.md)，设计见 [docs/architecture.md](docs/architecture.md)。
 
-A lightweight data model management layer for financial systems.
+## 一句话
 
----
+Agent 在写任何表结构或接口之前，默认先来这里查、校验；生成之后还能回来做漂移检测。
 
-## What this is
+## 五层
 
-DCC is a tool that helps teams define, version, and share data models across services. It generates code and SQL from a central model definition, and exposes that model to AI coding assistants via MCP.
+```
+概念 → 逻辑实体 → 物化映射 → 技术载体 → 治理
+```
 
-**It is not a data catalog. It does not store data.** It stores metadata about data — field definitions, table structures, indexes, and shard keys.
+- 表和接口是派生物，不是源头。
+- 版本只挂逻辑实体。
+- 生成物只读，手改即漂移。
 
----
+## 状态
 
-## Current status
+规划完成，代码未开始。文档先行。
 
-**Alpha.** This project is in early development. APIs will change. Documentation is incomplete. Use with caution.
+## 文档
 
-We are building this to solve real problems in open banking infrastructure. If that sounds relevant to you, feel free to explore.
+- [规划](docs/PLAN.md)
+- [宪法](docs/constitution.md)
+- [架构](docs/architecture.md)
+- [术语](docs/glossary.md)
+- [决策记录](docs/adr/)
+- [Agent 入口](AGENTS.md)
 
+## 技术栈
 
----
-
-## Key features
-
-- Field standard library
-- Table structure management with versioning
-- Code generation from the central model: Java validation classes and request/response DTOs
-- Flyway SQL generation (PostgreSQL DDL, incremental ALTER)
-- OpenAPI document generation and a downloadable JAR bundle
-- MCP server for AI assistants
-
-See [docs/quick-start.md](docs/quick-start.md) to run it locally, and
-[docs/index.md](docs/index.md) for the full documentation set.
-
----
-
-## Tech stack
-
-- Java 17 / Spring Boot 4
-- React 18 / TypeScript / Vite (`dcc-console`)
-- PostgreSQL (metadata storage)
-- Redis (session/cache)
-- Flyway (schema migration)
-
----
-
-## Contributing
-
-This is early. We are not actively seeking contributions yet.
-
-But if you see something broken or have a question, feel free to open an issue or discussion. We'll respond.
-
----
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE).
-
----
-
-## Contact
-
-- Issues / Discussions: GitHub
-- Email: hi@openbanking.org.cn
-
----
-
-**DCC — models as code.**
-
+Java 17 · Spring Boot 4 · PostgreSQL · React + TypeScript

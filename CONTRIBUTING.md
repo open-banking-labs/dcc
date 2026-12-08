@@ -1,44 +1,33 @@
 # Contributing
 
-## Before You Change Code
+> 状态：v2
+> 更新：2026-12-08
 
-Read `README.md`, `AGENTS.md`, the relevant module documentation under `docs/modules/`, and any applicable Flyway guidance under `docs/flyway/`.
+## 先读
 
-## Development Workflow
+1. [AGENTS.md](AGENTS.md) —— 禁令与导航
+2. [docs/constitution.md](docs/constitution.md) —— 不可协商原则
+3. [docs/architecture.md](docs/architecture.md) —— 模块边界
 
-1. Create a focused branch or change set.
-2. Keep edits within the owning module and avoid unrelated formatting changes.
-3. Add or update tests next to the changed module.
-4. Run `./mvnw test`; for cross-module changes run `./mvnw clean verify`. The `dcc-web` / `dcc-mcp` smoke tests need PostgreSQL and the `dev` profile - see [docs/setup.md](docs/setup.md).
-5. Review `git diff` and `git status` before committing.
+## 流程
 
-## Good first issues
+1. 开分支：`feat/` `fix/` `docs/` `chore/`。
+2. 先写规格：`specs/NNN-<capability>/spec.md`（场景 + 完成定义），评审通过再拆 `tasks.md`。
+3. 一个任务一个场景集，声明允许改动的路径。
+4. 实现后跑 `make gate`，绿了再提 PR。
+5. PR 正文贴：改了哪个场景、跑了哪条命令、有没有契约变更。
 
-New to the codebase? These are self-contained, well-tested areas that don't need deep
-background — good places to start:
+## 提交信息
 
-- **Templates** — adjust or add a file under `dcc-generator/src/main/resources/templates/`
-  or a prompt under `dcc-mcp/src/main/resources/mcp/prompts/`. `TemplatingRegressionTest`
-  shows how to change output safely (golden fixtures + a non-escaping check).
-- **Type mappings** — add a dialect's overrides under `dcc.type-mapping.dialects.*`
-  (see `TypeMappingStrategyTest` and `docs/configuration.md`).
-- **Configuration** — every `dcc.*` property is documented in `docs/configuration.md`;
-  adding a default plus a row there is a small, high-value change.
-- **Docs** — improve `docs/quick-start.md`, `docs/concepts.md` or `docs/api.md`.
+```
+<type>(<scope>): <行为变化>
 
-Pair every change with a test next to the code it touches (see the existing `*Test` classes).
+type: feat | fix | refactor | docs | test | chore
+```
 
-## Style
+## 不要做
 
-- Use Java 17 and existing Spring Boot conventions.
-- Preserve the `cn.org.openbanking` package namespace.
-- Match neighboring code for naming, Lombok usage and test style.
-- Do not commit credentials, local environment files, logs or build output.
-
-## Database Changes
-
-Use a new Flyway migration following `docs/flyway/script-naming-convention.md`. Never edit an applied migration. For rollback or production recovery, follow `docs/flyway/rollback-operations-manual.md`.
-
-## Commits
-
-Use a concise imperative subject that describes the behavior change. Keep each commit reviewable and include documentation updates when public behavior or operational steps change.
+- 不要手改生成物（L4 载体）。
+- 不要为实现改契约；缺契约写 `changes/` 提案。
+- 不要提交真实凭据、构建产物、IDE 配置文件。
+- 不要声称“测试通过”，贴 `make gate` 的输出。
