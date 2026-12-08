@@ -10,6 +10,7 @@ import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -69,6 +70,32 @@ public final class DictionaryItem {
         return new DictionaryItem(id, code, name.trim(), dataType, length, precision, scale, required,
                 pattern, enumValues == null ? List.of() : enumValues, sensitivity, LifecycleStatus.DRAFT);
     }
+
+    /** Reconstitutes a stored aggregate; validation is identical to {@link #create}, status is preserved. */
+    public static DictionaryItem restore(UUID id, Code code, String name, DataType dataType,
+                                         Integer length, Integer precision, Integer scale, boolean required,
+                                         String pattern, List<EnumValue> enumValues, Sensitivity sensitivity,
+                                         LifecycleStatus status) {
+        DictionaryItem draft = create(id, code, name, dataType, length, precision, scale, required, pattern,
+                enumValues, sensitivity, EMPTY_CATALOG);
+        if (status == null) {
+            throw new ValidationFailedException("Status is required", "status");
+        }
+        return new DictionaryItem(draft.id, draft.code, draft.name, draft.dataType, draft.length, draft.precision,
+                draft.scale, draft.required, draft.pattern, draft.enumValues, draft.sensitivity, status);
+    }
+
+    private static final DictionaryCatalog EMPTY_CATALOG = new DictionaryCatalog() {
+        @Override
+        public Optional<DictionaryItem> findByCode(Code code) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<Reference> referencesOf(Code dictionaryCode) {
+            return List.of();
+        }
+    };
 
     public DictionaryItem activate() {
         if (!status.canTransitionTo(LifecycleStatus.ACTIVE)) {

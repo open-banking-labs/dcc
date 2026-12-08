@@ -10,14 +10,14 @@
 存储上有两条路：
 
 1. 完全规范化：实体表、字段表、版本表、字段版本表。
-2. 快照：身份表 + 版本表，版本体存 JSONB，另建投影表供查询。
+2. 快照：身份表 + 版本表，版本体存 JSON 文本，另建投影表供查询。Postgres 的 jsonb 作为后续优化，不阻塞首版。
 
 ## 决策
 
 采用**快照 + 投影**：
 
 - 身份表：`logical_entity`（id、code、concept、created_at）。
-- 版本表：`logical_entity_version`（entity_id、version、content JSONB、content_hash、status、created_by、message）。
+- 版本表：`logical_entity_version`（entity_id、version、content text、content_hash、status、created_by、message）。
 - 投影表：`entity_field_projection`（entity_id、version、field_code、dictionary_code、required、sensitivity），供搜索与影响分析。
 - `Concept`、`DictionaryItem` 是可变聚合，直接存当前态；引用关系进 `reference` 表。
 
@@ -32,7 +32,7 @@
 
 | 代价 | 缓解 |
 |---|---|
-| JSONB 内部字段不能直接建索引 | 需要的字段进投影表；投影由同一次事务更新 |
+| JSON 文本不能直接建索引 | 需要的字段进投影表；投影由同一次事务更新；后续可迁 jsonb |
 | 投影与快照可能不一致 | 提供 `verify` 用例重算；漂移检查覆盖投影 |
 | JSON 结构演进需要兼容 | 快照带 `schemaVersion`；读取时按版本反序列化 |
 

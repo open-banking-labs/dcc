@@ -1,0 +1,121 @@
+package cn.org.openbanking.dcc.infra.persistence.mapper;
+
+import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.model.LogicalEntity;
+import cn.org.openbanking.dcc.domain.model.LogicalField;
+import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.ContentHash;
+import cn.org.openbanking.dcc.domain.shared.DataType;
+import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
+import cn.org.openbanking.dcc.domain.shared.SemVer;
+import cn.org.openbanking.dcc.domain.shared.Sensitivity;
+import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.UUID;
+
+/** ADR-0008 snapshot codec: versioned, canonical JSON text; no Java serialization in the database. */
+@Component
+public class SnapshotCodec {
+
+    public static final int SCHEMA_VERSION = 1;
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    public String writeEntity(LogicalEntity entity) {
+        List<FieldSnapshot> fields = entity.fields().stream().map(field -> new FieldSnapshot(
+                field.code().value(), field.name(), code(field.dictionaryCode()), type(field.inlineType()),
+                field.required(), field.length(), field.precision(), field.scale(), field.derivedExpression(),
+                field.identity(), field.sensitivity().name(), field.description())).toList();
+        return write(new EntitySnapshot(SCHEMA_VERSION, entity.id(), entity.code().value(), entity.name(),
+                entity.conceptCode().value(), entity.description(), entity.version().toString(),
+                entity.status().name(), code(entity.extendsCode().orElse(null)), fields, entity.contentHash()));
+    }
+
+    public LogicalEntity readEntity(String json) {
+        EntitySnapshot snapshot = read(json, EntitySnapshot.class);
+        if (snapshot.schemaVersion() != SCHEMA_VERSION) {
+            throw new ValidationFailedException("Unsupported entity snapshot schema: " + snapshot.schemaVersion(),
+                    "schemaVersion");
+        }
+        List<LogicalField> fields = snapshot.fields().stream().map(field -> LogicalField.restore(
+                new Code(field.code()), field.name(), field.dictionaryCode() == null ? null : new Code(field.dictionaryCode()),
+                field.inlineType() == null ? null : DataType.valueOf(field.inlineType()), field.required(),
+                field.length(), field.precision(), field.scale(), field.derivedExpression(), field.identity(),
+                Sensitivity.valueOf(field.sensitivity()), field.description())).toList();
+        return LogicalEntity.restore(snapshot.id(), new Code(snapshot.code()), snapshot.name(),
+                new Code(snapshot.conceptCode()), snapshot.description(), SemVer.parse(snapshot.version()),
+                LifecycleStatus.valueOf(snapshot.status()),
+                snapshot.extendsCode() == null ? null : new Code(snapshot.extendsCode()), fields,
+                snapshot.contentHash());
+    }
+
+    public String writeMaterialization(Materialization materialization) {
+        List<MappingSnapshot> mappings = materialization.fieldMappings().stream()
+                .map(mapping -> new MappingSnapshot(mapping.fieldCode().value(), mapping.targetField(),
+                        mapping.length(), mapping.precision(), mapping.scale(), mapping.masking().name(),
+                        mapping.nullable()))
+                .toList();
+        List<OmittedSnapshot> omissions = materialization.omittedFields().stream()
+                .map(omission -> new OmittedSnapshot(omission.fieldCode().value(), omission.reason()))
+                .toList();
+        MaterializationSnapshot snapshot = new MaterializationSnapshot(SCHEMA_VERSION, materialization.id(),
+                materialization.entityCode().value(), materialization.entityVersion().toString(),
+                materialization.applicationCode().value(), materialization.targetKind().name(),
+                materialization.targetName(), mappings, omissions);
+        return write(snapshot);
+    }
+
+    public String materializationHash(String json) {
+        return ContentHash.sha256(json);
+    }
+
+    private String write(Object value) {
+        try {
+            return mapper.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot write snapshot JSON", e);
+        }
+    }
+
+    private <T> T read(String json, Class<T> type) {
+        try {
+            return mapper.readValue(json, type);
+        } catch (JsonProcessingException e) {
+            throw new ValidationFailedException("Corrupt snapshot JSON", "content");
+        }
+    }
+
+    private static String code(Code code) {
+        return code == null ? null : code.value();
+    }
+
+    private static String type(DataType type) {
+        return type == null ? null : type.name();
+    }
+
+    public record EntitySnapshot(int schemaVersion, UUID id, String code, String name, String conceptCode,
+                                 String description, String version, String status, String extendsCode,
+                                 List<FieldSnapshot> fields, String contentHash) {
+    }
+
+    public record FieldSnapshot(String code, String name, String dictionaryCode, String inlineType,
+                                boolean required, Integer length, Integer precision, Integer scale,
+                                String derivedExpression, boolean identity, String sensitivity, String description) {
+    }
+
+    public record MaterializationSnapshot(int schemaVersion, UUID id, String entityCode, String entityVersion,
+                                          String applicationCode, String targetKind, String targetName,
+                                          List<MappingSnapshot> fieldMappings, List<OmittedSnapshot> omittedFields) {
+    }
+
+    public record MappingSnapshot(String fieldCode, String targetField, Integer length, Integer precision,
+                                  Integer scale, String masking, Boolean nullable) {
+    }
+
+    public record OmittedSnapshot(String fieldCode, String reason) {
+    }
+}

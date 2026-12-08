@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /** L1 business concept aggregate. Immutable: every state change returns a new instance. */
@@ -64,6 +65,34 @@ public final class Concept {
                 domainCode == null || domainCode.isBlank() ? null : domainCode.trim(),
                 owner.trim(), sensitivity, LifecycleStatus.DRAFT);
     }
+
+    /** Reconstitutes a stored aggregate; validation is identical to {@link #create}, status is preserved. */
+    public static Concept restore(UUID id, Code code, String name, String definition, List<String> aliases,
+                                  String domainCode, String owner, Sensitivity sensitivity, LifecycleStatus status) {
+        Concept draft = create(id, code, name, definition, aliases, domainCode, owner, sensitivity, EMPTY_CATALOG);
+        if (status == null) {
+            throw new ValidationFailedException("Status is required", "status");
+        }
+        return new Concept(draft.id, draft.code, draft.name, draft.definition, draft.aliases, draft.domainCode,
+                draft.owner, draft.sensitivity, status);
+    }
+
+    private static final ConceptCatalog EMPTY_CATALOG = new ConceptCatalog() {
+        @Override
+        public Optional<Concept> findByCode(Code code) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Concept> findByAlias(String normalizedAlias) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<Reference> referencesOf(Code conceptCode) {
+            return List.of();
+        }
+    };
 
     public Concept activate() {
         if (!status.canTransitionTo(LifecycleStatus.ACTIVE)) {

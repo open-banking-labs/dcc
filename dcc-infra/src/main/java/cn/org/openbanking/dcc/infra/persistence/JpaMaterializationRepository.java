@@ -1,0 +1,58 @@
+package cn.org.openbanking.dcc.infra.persistence;
+
+import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationRepository;
+import cn.org.openbanking.dcc.domain.materialize.TargetKind;
+import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.TenantProvider;
+import cn.org.openbanking.dcc.infra.persistence.entity.MaterializationEntity;
+import cn.org.openbanking.dcc.infra.persistence.mapper.SnapshotCodec;
+import cn.org.openbanking.dcc.infra.persistence.repo.MaterializationJpaRepository;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Repository
+public class JpaMaterializationRepository implements MaterializationRepository {
+
+    private final MaterializationJpaRepository rows;
+    private final SnapshotCodec codec;
+    private final TenantProvider tenants;
+
+    public JpaMaterializationRepository(MaterializationJpaRepository rows, SnapshotCodec codec,
+                                        TenantProvider tenants) {
+        this.rows = rows;
+        this.codec = codec;
+        this.tenants = tenants;
+    }
+
+    @Override
+    public boolean exists(Code applicationCode, TargetKind targetKind, String targetName) {
+        return rows.existsByTenantIdAndApplicationCodeAndTargetKindAndTargetName(
+                tenants.current().value(), applicationCode.value(), targetKind.name(), targetName);
+    }
+
+    @Transactional
+    public Materialization save(Materialization materialization) {
+        UUID tenantId = tenants.current().value();
+        String json = codec.writeMaterialization(materialization);
+        MaterializationEntity row = rows.findByIdAndTenantId(materialization.id(), tenantId).orElse(null);
+        if (row == null) {
+            row = new MaterializationEntity(materialization.id(), tenantId,
+                    materialization.entityCode().value(), materialization.entityVersion().toString(),
+                    materialization.applicationCode().value(), materialization.targetKind().name(),
+                    materialization.targetName(), json, codec.materializationHash(json));
+        } else {
+            row.setEntityCode(materialization.entityCode().value());
+            row.setEntityVersion(materialization.entityVersion().toString());
+            row.setApplicationCode(materialization.applicationCode().value());
+            row.setTargetKind(materialization.targetKind().name());
+            row.setTargetName(materialization.targetName());
+            row.setContent(json);
+            row.setContentHash(codec.materializationHash(json));
+        }
+        rows.saveAndFlush(row);
+        return materialization;
+    }
+}

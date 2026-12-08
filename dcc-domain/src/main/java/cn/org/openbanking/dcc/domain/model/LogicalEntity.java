@@ -72,6 +72,26 @@ public final class LogicalEntity {
                 LifecycleStatus.DRAFT, extendsCode, copiedFields, computeHash(code, version, extendsCode, copiedFields));
     }
 
+    /**
+     * Reconstitutes a stored snapshot. The canonical hash and field invariants are re-checked, so a
+     * corrupted row is rejected before it can reach a use case.
+     */
+    public static LogicalEntity restore(UUID id, Code code, String name, Code conceptCode, String description,
+                                        SemVer version, LifecycleStatus status, Code extendsCode,
+                                        List<LogicalField> fields, String contentHash) {
+        if (code == null || version == null || contentHash == null || status == null) {
+            throw new ValidationFailedException("Entity snapshot is incomplete", "contentHash");
+        }
+        List<LogicalField> restoredFields = fields == null ? List.of() : List.copyOf(fields);
+        assertUniqueFieldCodes(restoredFields);
+        assertSingleIdentity(restoredFields);
+        if (!computeHash(code, version, extendsCode, restoredFields).equals(contentHash)) {
+            throw new ValidationFailedException("Entity snapshot hash mismatch", "contentHash");
+        }
+        return new LogicalEntity(id, code, name, conceptCode, description, version, status, extendsCode,
+                restoredFields, contentHash);
+    }
+
     public LogicalEntity publish() {
         if (!status.canTransitionTo(LifecycleStatus.ACTIVE)) {
             throw new ValidationFailedException("Entity cannot be published from " + status, "status");

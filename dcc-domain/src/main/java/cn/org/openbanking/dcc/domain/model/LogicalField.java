@@ -80,6 +80,34 @@ public final class LogicalField {
                 derivedExpression.trim(), false, sensitivity, description);
     }
 
+    /** Reconstitutes a stored snapshot field; the dictionary/inline choice and constraints are re-checked. */
+    public static LogicalField restore(Code code, String name, Code dictionaryCode, DataType inlineType,
+                                       boolean required, Integer length, Integer precision, Integer scale,
+                                       String derivedExpression, boolean identity, Sensitivity sensitivity,
+                                       String description) {
+        requireCommon(code, name, required, identity, sensitivity);
+        if ((dictionaryCode == null) == (inlineType == null)) {
+            throw new FieldTypeAmbiguousException("Exactly one of dictionaryCode/inlineType is required: "
+                    + code.value(), "dictionaryCode/inlineType");
+        }
+        assertConstraintOrder(length, precision, scale);
+        if (dictionaryCode != null) {
+            if (derivedExpression != null) {
+                throw new FieldTypeAmbiguousException("Dictionary field cannot be derived: " + code.value(),
+                        "derivedExpression");
+            }
+        } else {
+            if (derivedExpression == null || derivedExpression.isBlank()) {
+                throw new FieldTypeAmbiguousException("Derived field requires an expression: " + code.value(),
+                        "derivedExpression");
+            }
+            assertTypeConstraints(inlineType, length, precision, scale);
+        }
+        return new LogicalField(code, name.trim(), dictionaryCode, inlineType, required, length, precision, scale,
+                derivedExpression == null || derivedExpression.isBlank() ? null : derivedExpression.trim(),
+                identity, sensitivity, description);
+    }
+
     public Code code() {
         return code;
     }
