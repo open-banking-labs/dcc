@@ -14,6 +14,7 @@
 | [0004](0004-cola5-ddd.md) | 分层用 COLA 5，建模用 DDD 战术 | 已接受 |
 | [0005](0005-one-core-two-adapters.md) | 一个内核，两个 adapter | 已接受 |
 | [0006](0006-cli-as-mcp-client.md) | CLI 是 MCP 客户端，不另开命令 API | 已接受 |
+| [0007](0007-platform-plane.md) | 平台面独立于元数据面 | 已接受 |
 
 ## 什么时候写
 

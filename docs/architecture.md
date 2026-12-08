@@ -6,23 +6,37 @@
 
 ## 0. 一句话
 
-五层元数据，一个内核，两个入口，生成物只读。
+四个面，五层元数据，一个内核，两个入口，生成物只读。
 
-## 1. 五层
+## 1. 四个面
 
 ```mermaid
 flowchart TB
-  L1["L1 业务概念<br/>Concept · DictionaryItem"]
-  L2["L2 逻辑实体<br/>LogicalEntity · LogicalField"]
-  L3["L3 物化映射<br/>Materialization · FieldMapping"]
-  L4["L4 技术载体<br/>PhysicalTable · ApiEndpoint"]
-  L5["L5 治理<br/>Owner · Policy · Lineage · Approval"]
-  L1 --> L2 --> L3 --> L4
-  L5 -. 横切 .- L1
-  L5 -. 横切 .- L2
-  L5 -. 横切 .- L3
-  L5 -. 横切 .- L4
+  subgraph META[元数据面]
+    L1["L1 业务概念"] --> L2["L2 逻辑实体"] --> L3["L3 物化映射"] --> L4["L4 技术载体"]
+  end
+  GOV["治理面<br/>血缘 · 质量 · 审批 · 审计"]
+  PLAT["平台面<br/>租户 · 套餐 · 配额 · 计量 · 账单 · 运营台"]
+  PROD["产物面<br/>生成 · 导出 · 漂移"]
+  GOV -. 横切 .-> META
+  PLAT -. 承载 .-> META
+  META --> PROD
 ```
+
+| 面 | 回答什么 | 主责 |
+|---|---|---|
+| 元数据面 | 系统怎么建 | L1–L4 |
+| 治理面 | 建得对不对、谁批的 | L5 横切 |
+| 产物面 | 怎么落到代码和库 | 生成、导出、漂移 |
+| 平台面 | 谁能用、用多少、付多少 | 租户、套餐、计量、账单、运营台 |
+
+规则：
+
+- 平台面不进入 L1–L5 的领域模型，它是独立限界上下文。
+- 治理面横切，不单独版本化。
+- 产物面只读，纯派生。
+
+## 2. 五层（元数据面）
 
 | 层 | 谁写 | 可变性 |
 |---|---|---|
@@ -34,7 +48,7 @@ flowchart TB
 
 依赖方向严格单向下行：L2 只能引用 L1，L3 只能引用 L2 的某个版本，L4 只能由 L3 生成。
 
-## 2. 模块
+## 3. 模块
 
 按 COLA 5 的依赖方向切，另加 `client`（对外 DTO）和 `generator`（生成端口实现）。
 
@@ -56,12 +70,12 @@ flowchart LR
 | `dcc-domain` | 聚合、值对象、领域服务、仓储接口 | 无 |
 | `dcc-app` | 用例、事务边界、端口 | domain |
 | `dcc-client` | 对外 DTO | 无 |
-| `dcc-infra` | JPA 实体、仓储实现、搜索 | domain |
-| `dcc-adapter-web` | REST | app, client |
+| `dcc-infra` | JPA 实体、仓储实现、搜索、对象存储 | domain |
+| `dcc-adapter-web` | `/api` 与 `/api/admin` | app, client |
 | `dcc-adapter-mcp` | MCP 原语 | app, client |
 | `dcc-generator` | 模板渲染 | app |
 | `dcc-bootstrap` | 装配 | 全部 |
-| `dcc-security` | JWT、租户上下文、鉴权 | client |
+| `dcc-security` | JWT、租户上下文、鉴权、配额校验 | client |
 
 ArchUnit 规则（`make arch`）：
 
@@ -70,19 +84,20 @@ ArchUnit 规则（`make arch`）：
 - app 不得 import adapter
 - 上下文之间只能通过 `api` 包或领域事件
 
-## 3. 包内上下文
+## 4. 包内上下文
 
 ```
 dcc-domain/.../catalog       概念、字典项
 dcc-domain/.../model         逻辑实体、字段
 dcc-domain/.../materialize   物化映射
 dcc-domain/.../artifact      载体（只读投影）
-dcc-domain/.../governance    审批、策略、血缘
+dcc-domain/.../governance    血缘、质量规则、审批、策略
+dcc-domain/.../platform      租户、套餐、配额、计量、账单
 ```
 
 每个上下文对外只暴露一个 `api` 包；跨上下文调用走它，不直接摸内部聚合。
 
-## 4. 一次建设请求
+## 5. 一次建设请求
 
 ```mermaid
 sequenceDiagram
@@ -106,7 +121,7 @@ sequenceDiagram
   G-->>A: DDL + model@sha256
 ```
 
-## 5. 版本与审批
+## 6. 版本与审批
 
 | 变更 | 判定 | 谁可以做 | 结果 |
 |---|---|---|---|
@@ -116,22 +131,58 @@ sequenceDiagram
 
 版本号是 `major.minor.patch`，由字段级 diff 判定，不是手填。
 
-## 6. 生成与漂移
+## 7. 产物面：生成、导出、漂移
 
-- 输入：L2 某个版本 + L3 映射。
-- 产物：DDL、OpenAPI、DTO、校验类。
-- 每个产物带 `model@sha256` 头，可反查到实体版本。
-- 漂移检查：重算哈希 + 与真实库 / 代码比对，输出到表、列级别。
+- **生成**：输入是 L2 某个版本 + L3 映射，输出 DDL、OpenAPI、DTO、校验类。
+- **导出**：
+  - API：单接口 / 应用级 OpenAPI 文档，JSON 与 YAML。
+  - 表结构：单表 / 应用级 DDL，含全量与增量。
+  - 清单：元数据清单 CSV / Excel，供离线评审。
+- **标识**：每个产物带 `model@sha256`，可反查到实体版本。
+- **漂移**：重算哈希 + 与真实库 / 代码比对，输出到表、列级别。
 - 因为载体纯派生，漂移只有一种解释：有人绕过了平台。
 
-## 7. 部署
+## 8. 治理面：血缘与质量
 
-- **一个 Spring Boot 应用**，暴露 `/api` 与 `/mcp` 两个入口。不再拆两个进程。
-- PostgreSQL 存元数据；Redis 只在确有会话 / 限流需求时引入。
-- Docker 单镜像自托管，内部先用。
-- 控制台是静态资源，由同一个应用托管。
+**血缘**自动推导，不需要人工维护：
 
-## 8. 与 v1 的关系
+```
+Concept → LogicalEntity → Materialization → PhysicalTable / ApiEndpoint → @MetaRef
+```
+
+- 正向：从一个概念查到它影响了哪些表、接口、代码。
+- 反向：从一张表或一个接口查到它的上游实体与字段。
+- 外部数据血缘采集（ETL / 任务级）为待定深度，见 [PLAN §6](PLAN.md)。
+
+**质量规则**绑定到实体或字段：
+
+- 规则类型：非空、枚举、正则、长度、精度、脱敏覆盖。
+- 校验时机：生成前、漂移检查时。
+- 运行时 SQL 校验为待定深度。
+
+## 9. 平台面
+
+| 能力 | 内容 | 归属 |
+|---|---|---|
+| 租户 | 组织、成员、角色 | `tenancy` |
+| 套餐 | 功能开关、配额 | `platform` |
+| 计量 | 调用量、实体数、生成次数 | `platform` |
+| 账单 | 周期账单、用量明细 | `platform` |
+| 运营台 | 租户、套餐、配额、账单、审计、公告 | `/api/admin` + 控制台运营区 |
+
+两条规则：
+
+- 计费与配额是横切能力，不进入 L1–L5 的领域模型。
+- 运营台与租户台共用组件，但不共用权限模型：平台管理员不等于租户管理员。
+
+## 10. 部署
+
+- **一个 Spring Boot 应用**，暴露 `/api`、`/api/admin`、`/mcp` 三个入口。不拆多进程。
+- PostgreSQL 存元数据与平台数据；Redis 只在确有会话 / 限流需求时引入。
+- Docker 单镜像自托管，内部先用；SaaS 形态复用同一镜像。
+- 控制台（租户台 + 运营台）是静态资源，由同一个应用托管。
+
+## 11. 与 v1 的关系
 
 | v1 的东西 | v2 怎么处理 |
 |---|---|
@@ -139,12 +190,15 @@ sequenceDiagram
 | 版本挂 artifact | 版本挂 L2 |
 | 迁移工单、发布 JAR | 保留能力，按新模型重写 |
 | `/cli/v1/*` 命令 API | 取消；CLI 改为 MCP 客户端 |
-| Excel 导入导出、casebook、公告 | 不做 |
-| 双进程部署 | 单应用双入口 |
+| Excel 导入导出 | 保留导出，作为产物面能力 |
+| casebook、公告 | 公告并入运营台；casebook 不做 |
+| 双进程部署 | 单应用多入口 |
 
-## 9. 不做
+## 12. 不做
 
+- 以采集和检索为主的通用数据目录。
+- 通用 BI / 报表引擎。
+- 在代码仓库里存接口文档。
+- v1 数据迁移。
 - 事件溯源、重 CQRS、领域事件总线。
-- 数据目录、血缘采集、质量执行。
-- 多租户 SaaS 运营后台。
 - 载体 override（见 [ADR-0002](adr/0002-artifacts-are-derived.md)）。
