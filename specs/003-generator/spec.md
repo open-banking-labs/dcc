@@ -30,10 +30,10 @@ AND 首行注释包含 model@sha256
 ### S-02 主键与索引
 
 ```gherkin
-GIVEN identity 字段 id，以及映射声明的主键
+GIVEN identity 字段 id
 WHEN 生成 DDL
-THEN 包含 PRIMARY KEY
-AND 列顺序与字段顺序一致
+THEN 包含 PRIMARY KEY ("id")
+AND 列顺序与实体字段顺序一致
 ```
 
 ### S-03 生成 OpenAPI
