@@ -1,0 +1,111 @@
+import type { ReactNode } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
+
+const NAV_GROUPS = [
+  {
+    title: '检索',
+    items: [{ to: '/search', label: '搜索', icon: '⌕' }],
+  },
+  {
+    title: '定义',
+    items: [
+      { to: '/concepts', label: '概念', icon: '◇' },
+      { to: '/dictionaries', label: '字典', icon: '≡' },
+      { to: '/entities', label: '实体', icon: '▣' },
+      { to: '/materializations', label: '物化', icon: '⇥' },
+    ],
+  },
+  {
+    title: '交付',
+    items: [
+      { to: '/generate', label: '生成', icon: '⌘' },
+      { to: '/impact', label: '影响分析', icon: '◎' },
+    ],
+  },
+]
+
+const ROUTE_LABELS: Record<string, string> = {
+  search: '搜索',
+  concepts: '概念',
+  dictionaries: '字典',
+  entities: '实体',
+  materializations: '物化',
+  generate: '生成',
+  impact: '影响分析',
+}
+
+export function Layout({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const segments = location.pathname.split('/').filter(Boolean)
+  const current = segments[0] ?? 'search'
+
+  return (
+    <div className="min-h-screen">
+      <aside className="fixed inset-y-0 left-0 z-20 flex w-56 flex-col border-r border-slate-800 bg-slate-900 text-slate-300">
+        <Link to="/" className="flex items-center gap-2.5 border-b border-slate-800 px-4 py-4">
+          <span className="flex h-7 w-7 items-center justify-center rounded bg-blue-600 font-mono text-xs font-bold text-white">
+            D
+          </span>
+          <span>
+            <span className="block text-[13px] font-semibold text-white">DCC 控制台</span>
+            <span className="block font-mono text-[10px] text-slate-500">v2 · metadata platform</span>
+          </span>
+        </Link>
+
+        <nav className="flex-1 overflow-y-auto px-2 py-3">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="mb-4">
+              <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                {group.title}
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2 rounded px-2 py-1.5 text-xs transition ${
+                        isActive
+                          ? 'bg-slate-800 font-medium text-white'
+                          : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+                      }`
+                    }
+                  >
+                    <span className="w-4 text-center font-mono text-sm text-slate-500">{item.icon}</span>
+                    {item.label}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="border-t border-slate-800 px-4 py-3 font-mono text-[10px] leading-5 text-slate-500">
+          <div>API /api/v1</div>
+          <div>REST · MCP 同源</div>
+        </div>
+      </aside>
+
+      <div className="ml-56 min-h-screen">
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-6 py-2 backdrop-blur">
+          <nav aria-label="面包屑" className="flex items-center gap-1.5 font-mono text-[11px] text-slate-500">
+            <Link to="/" className="hover:text-blue-600">
+              控制台
+            </Link>
+            <span className="text-slate-300">/</span>
+            <span className={segments.length > 1 ? '' : 'text-slate-800'}>
+              {ROUTE_LABELS[current] ?? current}
+            </span>
+            {segments.slice(1).map((segment, index) => (
+              <span key={`${segment}-${index}`} className="flex items-center gap-1.5">
+                <span className="text-slate-300">/</span>
+                <span className="text-slate-800">{decodeURIComponent(segment)}</span>
+              </span>
+            ))}
+          </nav>
+        </header>
+        <main className="mx-auto max-w-[1600px] px-6 py-5">{children}</main>
+      </div>
+    </div>
+  )
+}

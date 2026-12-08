@@ -94,3 +94,7 @@ dcc-cli/dist/
 # H2 dev database
 dcc-data*.db
 dcc-data*.trace.db
+
+# Node / console
+node_modules/
+dcc-console/dist/
