@@ -37,8 +37,15 @@ public class DescribeUseCase {
     }
 
     public record Result(MetadataKind kind, String code, String name, String status, String version,
-                         String description, List<String> aliases, List<FieldView> fields,
-                         List<DictionaryRef> references) {
+                         String description, List<String> aliases, String domainCode, String owner,
+                         String sensitivity, List<FieldView> fields, List<DictionaryRef> references) {
+
+        /** Old result shape without concept governance fields. */
+        public Result(MetadataKind kind, String code, String name, String status, String version,
+                      String description, List<String> aliases, List<FieldView> fields,
+                      List<DictionaryRef> references) {
+            this(kind, code, name, status, version, description, aliases, null, null, null, fields, references);
+        }
     }
 
     private final ConceptRepository concepts;
@@ -71,7 +78,8 @@ public class DescribeUseCase {
         Concept concept = concepts.findByCode(code)
                 .orElseThrow(() -> new NotFoundException("Concept not found: " + code.value()));
         return new Result(MetadataKind.CONCEPT, concept.code().value(), concept.name(), concept.status().name(),
-                null, concept.definition(), concept.aliases(), List.of(), List.of());
+                null, concept.definition(), concept.aliases(), concept.domainCode(), concept.owner(),
+                concept.sensitivity().name(), List.of(), List.of());
     }
 
     private Result dictionary(Code code) {
@@ -79,7 +87,7 @@ public class DescribeUseCase {
                 .orElseThrow(() -> new NotFoundException("Dictionary not found: " + code.value()));
         DictionaryRef ref = ref(item);
         return new Result(MetadataKind.DICTIONARY, item.code().value(), item.name(), item.status().name(), null,
-                item.pattern(), List.of(), List.of(), List.of(ref));
+                item.pattern(), List.of(), null, null, null, List.of(), List.of(ref));
     }
 
     private Result entity(Code code, String version) {
@@ -106,8 +114,8 @@ public class DescribeUseCase {
                     field.derivedExpression(), ref));
         }
         return new Result(MetadataKind.ENTITY, entity.code().value(), entity.name(), entity.status().name(),
-                entity.version().toString(), entity.description(), List.of(), List.copyOf(fields),
-                List.copyOf(refs.values()));
+                entity.version().toString(), entity.description(), List.of(), null, null, null,
+                List.copyOf(fields), List.copyOf(refs.values()));
     }
 
     private static DictionaryRef ref(DictionaryItem item) {

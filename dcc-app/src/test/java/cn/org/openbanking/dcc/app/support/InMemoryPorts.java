@@ -138,6 +138,13 @@ public final class InMemoryPorts {
         }
 
         @Override
+        public List<LogicalEntity> versions(Code code) {
+            return versions.values().stream()
+                    .filter(entity -> entity.code().equals(code))
+                    .toList();
+        }
+
+        @Override
         public List<LogicalEntity> search(String query, int limit) {
             String needle = query.toLowerCase(Locale.ROOT);
             return current.values().stream()
@@ -217,6 +224,11 @@ public final class InMemoryPorts {
             return rows.values().stream()
                     .filter(row -> row.applicationCode().equals(applicationCode))
                     .toList();
+        }
+
+        @Override
+        public List<Materialization> findAll() {
+            return List.copyOf(rows.values());
         }
 
         public int size() {

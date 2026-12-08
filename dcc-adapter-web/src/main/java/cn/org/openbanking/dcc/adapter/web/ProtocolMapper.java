@@ -7,6 +7,7 @@ import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
+import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.client.ApplyRequest;
 import cn.org.openbanking.dcc.client.ApplyResponse;
@@ -15,6 +16,7 @@ import cn.org.openbanking.dcc.client.FieldMappingRequest;
 import cn.org.openbanking.dcc.client.GenerateRequest;
 import cn.org.openbanking.dcc.client.GenerateResponse;
 import cn.org.openbanking.dcc.client.ImpactResponse;
+import cn.org.openbanking.dcc.client.ListResponse;
 import cn.org.openbanking.dcc.client.MapRequest;
 import cn.org.openbanking.dcc.client.MapResponse;
 import cn.org.openbanking.dcc.client.SearchResponse;
@@ -94,9 +96,34 @@ public final class ProtocolMapper {
 
     public DescribeResponse describe(DescribeUseCase.Result result) {
         return new DescribeResponse(result.kind().name(), result.code(), result.name(), result.status(),
-                result.version(), result.description(), result.aliases(),
-                result.fields().stream().map(this::field).toList(),
+                result.version(), result.description(), result.aliases(), result.domainCode(), result.owner(),
+                result.sensitivity(), result.fields().stream().map(this::field).toList(),
                 result.references().stream().map(this::dictionary).toList());
+    }
+
+    public ListResponse<ListResponse.Entry> list(List<ListUseCase.Entry> entries) {
+        List<ListResponse.Entry> rows = entries.stream()
+                .map(item -> new ListResponse.Entry(item.kind(), item.code(), item.name(), item.status(),
+                        item.version(), item.summary(), item.usageCount()))
+                .toList();
+        return new ListResponse<>(rows, rows);
+    }
+
+    public ListResponse<ListResponse.Version> versions(List<ListUseCase.Version> versions) {
+        List<ListResponse.Version> rows = versions.stream()
+                .map(item -> new ListResponse.Version(item.code(), item.version(), item.name(), item.status(),
+                        item.description()))
+                .toList();
+        return new ListResponse<>(rows, rows);
+    }
+
+    public ListResponse<ListResponse.Materialization> materializations(
+            List<ListUseCase.MaterializationView> materializations) {
+        List<ListResponse.Materialization> rows = materializations.stream()
+                .map(item -> new ListResponse.Materialization(item.id(), item.entityCode(), item.entityVersion(),
+                        item.applicationCode(), item.targetKind(), item.targetName()))
+                .toList();
+        return new ListResponse<>(rows, rows);
     }
 
     public ValidateResponse validate(ValidateUseCase.Result result) {

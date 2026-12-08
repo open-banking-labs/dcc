@@ -22,9 +22,11 @@ public final class SearchController {
     }
 
     @GetMapping("/search")
-    public SearchResponse search(@RequestParam(name = "q") String query,
+    public SearchResponse search(@RequestParam(name = "query", required = false) String query,
+                                 @RequestParam(name = "q", required = false) String legacyQuery,
                                  @RequestParam(required = false) List<String> kinds,
                                  @RequestParam(defaultValue = "10") int limit) {
-        return mapper.search(search.execute(new SearchUseCase.Command(query, kinds, limit)));
+        String text = query == null ? legacyQuery : query;
+        return mapper.search(search.execute(new SearchUseCase.Command(text, kinds, limit)));
     }
 }

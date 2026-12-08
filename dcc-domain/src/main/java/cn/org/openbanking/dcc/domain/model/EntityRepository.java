@@ -15,5 +15,8 @@ public interface EntityRepository extends ModelReferences {
 
     Optional<LogicalEntity> findCurrent(Code code);
 
+    /** All immutable versions of one logical entity, for the version list read model. */
+    List<LogicalEntity> versions(Code code);
+
     List<LogicalEntity> search(String query, int limit);
 }

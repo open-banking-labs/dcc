@@ -49,6 +49,13 @@ public class JpaMaterializationRepository implements MaterializationStore {
                 .toList();
     }
 
+    @Override
+    public List<Materialization> findAll() {
+        return rows.findAllByTenantId(tenants.current().value()).stream()
+                .map(row -> codec.readMaterialization(row.getContent()))
+                .toList();
+    }
+
     @Transactional
     public Materialization save(Materialization materialization) {
         UUID tenantId = tenants.current().value();

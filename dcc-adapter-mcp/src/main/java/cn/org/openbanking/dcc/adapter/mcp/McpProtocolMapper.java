@@ -96,8 +96,8 @@ public final class McpProtocolMapper {
 
     public DescribeResponse describe(DescribeUseCase.Result result) {
         return new DescribeResponse(result.kind().name(), result.code(), result.name(), result.status(),
-                result.version(), result.description(), result.aliases(),
-                result.fields().stream().map(this::field).toList(),
+                result.version(), result.description(), result.aliases(), result.domainCode(), result.owner(),
+                result.sensitivity(), result.fields().stream().map(this::field).toList(),
                 result.references().stream().map(this::dictionary).toList());
     }
 

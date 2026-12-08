@@ -24,6 +24,7 @@ import cn.org.openbanking.dcc.infra.persistence.repo.LogicalEntityJpaRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -101,6 +102,16 @@ public class JpaEntityRepository implements EntityRepository, EntityReader {
         return identities.findByTenantIdAndCode(tenants.current().value(), code.value())
                 .flatMap(row -> row.getCurrentVersion() == null
                         ? Optional.empty() : read(code, SemVer.parse(row.getCurrentVersion())));
+    }
+
+    @Override
+    public List<LogicalEntity> versions(Code code) {
+        return identities.findByTenantIdAndCode(tenants.current().value(), code.value())
+                .map(row -> versions.findByEntityId(row.getId()).stream()
+                        .map(version -> codec.readEntity(version.getContent()))
+                        .sorted(Comparator.comparing(LogicalEntity::version))
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Override

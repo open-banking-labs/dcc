@@ -4,6 +4,7 @@ import cn.org.openbanking.dcc.adapter.mcp.DccTools;
 import cn.org.openbanking.dcc.client.ApplyResponse;
 import cn.org.openbanking.dcc.client.GenerateResponse;
 import cn.org.openbanking.dcc.client.SearchResponse;
+import cn.org.openbanking.dcc.client.SearchResponse.SearchHit;
 import cn.org.openbanking.dcc.domain.shared.TenantId;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import tools.jackson.databind.json.JsonMapper;
@@ -140,6 +141,152 @@ class AdapterContractTest {
         assertThat(mcpHit.name()).isEqualTo(restHit.name());
         assertThat(mcpHit.usageCount()).isEqualTo(restHit.usageCount());
         assertThat(restHit.usageCount()).isGreaterThan(0);
+    }
+
+    @Test
+    void listEndpointsReturnEmptyAndSeededDefinitions() throws Exception {
+        String unique = suffix();
+        mvc.perform(get("/api/v1/concepts").param("query", "absent." + unique))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/api/v1/dictionaries").param("query", "absent." + unique))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/api/v1/entities").param("query", "absent." + unique))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+
+        String concept = activeConcept();
+        String dictionary = activeDictionary("phone.mobile." + unique, "STRING", 32, true, "INTERNAL");
+        Seed seed = seedEntity();
+
+        mvc.perform(get("/api/v1/concepts").param("query", concept))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].code").value(concept))
+                .andExpect(jsonPath("$.items[0].kind").value("CONCEPT"));
+        mvc.perform(get("/api/v1/dictionaries").param("query", dictionary))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].code").value(dictionary))
+                .andExpect(jsonPath("$.items[0].summary").isNotEmpty());
+        mvc.perform(get("/api/v1/entities").param("query", seed.entity()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].code").value(seed.entity()))
+                .andExpect(jsonPath("$.items[0].version").value("1.0.0"));
+        mvc.perform(get("/api/v1/concepts").param("limit", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(org.hamcrest.Matchers.lessThanOrEqualTo(200)));
+    }
+
+    @Test
+    void entityVersionListIsSortedAndGrowsAfterExtend() throws Exception {
+        Seed seed = seedEntity();
+        String extraDictionary = activeDictionary("basic.text." + suffix(), "STRING", 64, false, "INTERNAL");
+
+        mvc.perform(get("/api/v1/entities/" + seed.entity() + "/versions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].version").value("1.0.0"));
+
+        Object extended = tools.apply("ENTITY", Map.of("code", seed.entity(),
+                        "addFields", List.of(field(seed.entity() + ".extra", extraDictionary, false, "INTERNAL"))),
+                "EXTEND", "feat: add optional extra field");
+        assertThat(extended).isInstanceOf(ApplyResponse.class);
+
+        mvc.perform(get("/api/v1/entities/" + seed.entity() + "/versions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].version").value("1.0.0"))
+                .andExpect(jsonPath("$.items[1].version").value("1.1.0"));
+    }
+
+    @Test
+    void materializationsListFiltersByApplication() throws Exception {
+        Seed seed = seedEntity();
+        publish(seed.entity());
+        String application = "crm." + suffix();
+        String target = "customer_" + suffix().replace("-", "");
+
+        mvc.perform(post("/api/v1/materializations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("entityCode", seed.entity(), "entityVersion", "1.0.0",
+                                "applicationCode", application, "targetKind", "TABLE", "targetName", target,
+                                "fieldMappings", List.of(
+                                        Map.of("fieldCode", seed.identityField(), "targetField", "id",
+                                                "masking", "PARTIAL", "nullable", false)),
+                                "omittedFields", List.of()))))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/materializations").param("application", application))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].targetName").value(target))
+                .andExpect(jsonPath("$.items[0].applicationCode").value(application))
+                .andExpect(jsonPath("$.items[0].entityVersion").value("1.0.0"));
+        mvc.perform(get("/api/v1/materializations").param("application", "absent." + suffix()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/api/v1/materializations"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+    }
+
+    @Test
+    void searchAcceptsQueryAndLegacyQConsistentlyWithMcp() throws Exception {
+        Seed seed = seedEntity();
+
+        SearchResponse byQuery = searchResponse(mvc.perform(get("/api/v1/search")
+                        .param("query", "手机号").param("kinds", "DICTIONARY"))
+                .andExpect(status().isOk()).andReturn());
+        SearchResponse byLegacyQ = searchResponse(mvc.perform(get("/api/v1/search")
+                        .param("q", "手机号").param("kinds", "DICTIONARY"))
+                .andExpect(status().isOk()).andReturn());
+        Object raw = tools.search("手机号", List.of("DICTIONARY"), 10);
+        assertThat(raw).isInstanceOf(SearchResponse.class);
+        SearchResponse byMcp = (SearchResponse) raw;
+
+        for (SearchResponse response : List.of(byQuery, byLegacyQ, byMcp)) {
+            SearchHit hit = response.results().stream()
+                    .filter(item -> item.code().equals(seed.dictionary())).findFirst().orElseThrow();
+            assertThat(hit.usageCount()).isGreaterThan(0);
+            assertThat(hit.code()).isEqualTo(seed.dictionary());
+        }
+        assertThat(byQuery.results()).isEqualTo(byMcp.results());
+        assertThat(byLegacyQ.results()).isEqualTo(byMcp.results());
+    }
+
+    @Test
+    void writeEndpointsReadModeAndMessageFromBodyAndDescribeExposesGovernanceFields() throws Exception {
+        String code = "create.body." + suffix();
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("code", code);
+        body.put("name", "客户");
+        body.put("definition", "银行客户");
+        body.put("aliases", List.of("client." + suffix()));
+        body.put("domainCode", "retail");
+        body.put("owner", "team-a");
+        body.put("sensitivity", "CONFIDENTIAL");
+        body.put("mode", "CREATE");
+        body.put("message", "feat(customer): create with body metadata");
+
+        mvc.perform(post("/api/v1/concepts").contentType(MediaType.APPLICATION_JSON).content(json(body)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(code));
+        mvc.perform(get("/api/v1/concepts/" + code))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.aliases[0]").isNotEmpty())
+                .andExpect(jsonPath("$.domainCode").value("retail"))
+                .andExpect(jsonPath("$.owner").value("team-a"))
+                .andExpect(jsonPath("$.sensitivity").value("CONFIDENTIAL"));
+
+        Map<String, Object> nested = new java.util.LinkedHashMap<>();
+        nested.put("payload", Map.of("code", code, "name", "客户", "definition", "银行客户"));
+        nested.put("mode", "EXTEND");
+        nested.put("message", "feat(customer): extend from body");
+        mvc.perform(post("/api/v1/concepts").contentType(MediaType.APPLICATION_JSON).content(json(nested)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(code));
+    }
+
+    private SearchResponse searchResponse(MvcResult result) throws Exception {
+        return mapper.readValue(result.getResponse().getContentAsString(), SearchResponse.class);
     }
 
     @Test

@@ -6,10 +6,12 @@ import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
+import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.search.SearchUseCase;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
+import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.model.ChangeRequestStore;
@@ -31,6 +33,13 @@ public class UseCaseConfiguration {
     public DescribeUseCase describeUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
                                            EntityRepository entities) {
         return new DescribeUseCase(concepts, dictionaries, entities);
+    }
+
+    @Bean
+    public ListUseCase listUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
+                                   EntityRepository entities, MaterializationStore materializations,
+                                   ReferenceCounter references) {
+        return new ListUseCase(concepts, dictionaries, entities, materializations, references);
     }
 
     @Bean

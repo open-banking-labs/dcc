@@ -14,4 +14,7 @@ public interface MaterializationStore extends MaterializationRepository {
     Optional<Materialization> findById(UUID id);
 
     List<Materialization> findByApplication(Code applicationCode);
+
+    /** All materializations of the current tenant. */
+    List<Materialization> findAll();
 }
