@@ -44,6 +44,19 @@ public class ChangeRequestEntity {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
+    public ChangeRequestEntity(UUID id, UUID tenantId, String targetType, String targetCode, String changeKind,
+                               String diff, String status, String requestedBy, OffsetDateTime createdAt) {
+        this.id = id;
+        this.tenantId = tenantId;
+        this.targetType = targetType;
+        this.targetCode = targetCode;
+        this.changeKind = changeKind;
+        this.diff = diff;
+        this.status = status;
+        this.requestedBy = requestedBy;
+        this.createdAt = createdAt;
+    }
+
     protected ChangeRequestEntity() {
     }
 }

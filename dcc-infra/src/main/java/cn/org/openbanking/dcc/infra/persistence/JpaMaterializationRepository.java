@@ -1,7 +1,7 @@
 package cn.org.openbanking.dcc.infra.persistence;
 
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
-import cn.org.openbanking.dcc.domain.materialize.MaterializationRepository;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
@@ -11,10 +11,12 @@ import cn.org.openbanking.dcc.infra.persistence.repo.MaterializationJpaRepositor
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public class JpaMaterializationRepository implements MaterializationRepository {
+public class JpaMaterializationRepository implements MaterializationStore {
 
     private final MaterializationJpaRepository rows;
     private final SnapshotCodec codec;
@@ -31,6 +33,20 @@ public class JpaMaterializationRepository implements MaterializationRepository {
     public boolean exists(Code applicationCode, TargetKind targetKind, String targetName) {
         return rows.existsByTenantIdAndApplicationCodeAndTargetKindAndTargetName(
                 tenants.current().value(), applicationCode.value(), targetKind.name(), targetName);
+    }
+
+    @Override
+    public Optional<Materialization> findById(UUID id) {
+        return rows.findByIdAndTenantId(id, tenants.current().value())
+                .map(row -> codec.readMaterialization(row.getContent()));
+    }
+
+    @Override
+    public List<Materialization> findByApplication(Code applicationCode) {
+        return rows.findAllByTenantIdAndApplicationCode(tenants.current().value(), applicationCode.value())
+                .stream()
+                .map(row -> codec.readMaterialization(row.getContent()))
+                .toList();
     }
 
     @Transactional

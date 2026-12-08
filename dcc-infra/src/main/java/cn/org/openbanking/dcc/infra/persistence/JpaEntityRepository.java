@@ -2,9 +2,9 @@ package cn.org.openbanking.dcc.infra.persistence;
 
 import cn.org.openbanking.dcc.domain.materialize.EntityReader;
 import cn.org.openbanking.dcc.domain.model.DictionaryConstraint;
+import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.model.EntityView;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
-import cn.org.openbanking.dcc.domain.model.ModelReferences;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.DataType;
 import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
@@ -24,12 +24,13 @@ import cn.org.openbanking.dcc.infra.persistence.repo.LogicalEntityJpaRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /** L2 snapshot store and the three read-only upstream ports the domain requires. */
 @Repository
-public class JpaEntityRepository implements ModelReferences, EntityReader {
+public class JpaEntityRepository implements EntityRepository, EntityReader {
 
     private final LogicalEntityJpaRepository identities;
     private final EntityVersionJpaRepository versions;
@@ -88,6 +89,29 @@ public class JpaEntityRepository implements ModelReferences, EntityReader {
                     }
                     return restored;
                 });
+    }
+
+    @Override
+    public Optional<LogicalEntity> find(Code code, SemVer version) {
+        return read(code, version);
+    }
+
+    @Override
+    public Optional<LogicalEntity> findCurrent(Code code) {
+        return identities.findByTenantIdAndCode(tenants.current().value(), code.value())
+                .flatMap(row -> row.getCurrentVersion() == null
+                        ? Optional.empty() : read(code, SemVer.parse(row.getCurrentVersion())));
+    }
+
+    @Override
+    public List<LogicalEntity> search(String query, int limit) {
+        return SearchSupport.rank(query, identities.findAllByTenantId(tenants.current().value()), limit,
+                LogicalEntityRow::getCode, LogicalEntityRow::getName, LogicalEntityRow::getDescription)
+                .stream()
+                .flatMap(row -> row.getCurrentVersion() == null
+                        ? java.util.stream.Stream.empty() : read(new Code(row.getCode()),
+                                SemVer.parse(row.getCurrentVersion())).stream())
+                .toList();
     }
 
     /** Idempotent on content hash: identical content never creates another immutable version. */

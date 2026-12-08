@@ -1,6 +1,10 @@
 package cn.org.openbanking.dcc.infra.persistence.mapper;
 
+import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
+import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.OmittedField;
+import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.model.LogicalField;
 import cn.org.openbanking.dcc.domain.shared.Code;
@@ -67,6 +71,25 @@ public class SnapshotCodec {
                 materialization.applicationCode().value(), materialization.targetKind().name(),
                 materialization.targetName(), mappings, omissions);
         return write(snapshot);
+    }
+
+    public Materialization readMaterialization(String json) {
+        MaterializationSnapshot snapshot = read(json, MaterializationSnapshot.class);
+        if (snapshot.schemaVersion() != SCHEMA_VERSION) {
+            throw new ValidationFailedException("Unsupported materialization schema: " + snapshot.schemaVersion(),
+                    "schemaVersion");
+        }
+        List<FieldMapping> mappings = snapshot.fieldMappings().stream()
+                .map(mapping -> FieldMapping.of(new Code(mapping.fieldCode()), mapping.targetField(),
+                        mapping.length(), mapping.precision(), mapping.scale(),
+                        mapping.masking() == null ? null : Masking.valueOf(mapping.masking()), mapping.nullable()))
+                .toList();
+        List<OmittedField> omissions = snapshot.omittedFields().stream()
+                .map(omission -> new OmittedField(new Code(omission.fieldCode()), omission.reason()))
+                .toList();
+        return Materialization.restore(snapshot.id(), new Code(snapshot.entityCode()),
+                SemVer.parse(snapshot.entityVersion()), new Code(snapshot.applicationCode()),
+                TargetKind.valueOf(snapshot.targetKind()), snapshot.targetName(), mappings, omissions);
     }
 
     public String materializationHash(String json) {

@@ -1,0 +1,260 @@
+package cn.org.openbanking.dcc.app.support;
+
+import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.domain.catalog.Concept;
+import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
+import cn.org.openbanking.dcc.domain.catalog.Reference;
+import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
+import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
+import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
+import cn.org.openbanking.dcc.domain.materialize.TargetKind;
+import cn.org.openbanking.dcc.domain.model.ChangeRequestProposal;
+import cn.org.openbanking.dcc.domain.model.ChangeRequestStore;
+import cn.org.openbanking.dcc.domain.model.DictionaryConstraint;
+import cn.org.openbanking.dcc.domain.model.EntityView;
+import cn.org.openbanking.dcc.domain.model.EntityRepository;
+import cn.org.openbanking.dcc.domain.model.LogicalEntity;
+import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
+import cn.org.openbanking.dcc.domain.shared.SemVer;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/** In-memory adapters used by the use-case tests; no Spring context and no database. */
+public final class InMemoryPorts {
+
+    private InMemoryPorts() {
+    }
+
+    public static final class Concepts implements ConceptRepository {
+
+        private final Map<String, Concept> rows = new LinkedHashMap<>();
+
+        @Override
+        public Optional<Concept> findByCode(Code code) {
+            return Optional.ofNullable(rows.get(code.value()));
+        }
+
+        @Override
+        public Optional<Concept> findByAlias(String normalizedAlias) {
+            return rows.values().stream()
+                    .filter(concept -> concept.aliases().contains(normalizedAlias.toLowerCase(Locale.ROOT)))
+                    .findFirst();
+        }
+
+        @Override
+        public List<Reference> referencesOf(Code conceptCode) {
+            return List.of();
+        }
+
+        @Override
+        public Concept save(Concept concept) {
+            rows.put(concept.code().value(), concept);
+            return concept;
+        }
+
+        @Override
+        public List<Concept> search(String query, int limit) {
+            String needle = query.toLowerCase(Locale.ROOT);
+            return rows.values().stream()
+                    .filter(concept -> contains(needle, concept.code().value(), concept.name(),
+                            concept.definition(), String.join(" ", concept.aliases())))
+                    .limit(limit)
+                    .toList();
+        }
+    }
+
+    public static final class Dictionaries implements DictionaryRepository {
+
+        private final Map<String, DictionaryItem> rows = new LinkedHashMap<>();
+
+        @Override
+        public Optional<DictionaryItem> findByCode(Code code) {
+            return Optional.ofNullable(rows.get(code.value()));
+        }
+
+        @Override
+        public List<Reference> referencesOf(Code dictionaryCode) {
+            return List.of();
+        }
+
+        @Override
+        public DictionaryItem save(DictionaryItem item) {
+            rows.put(item.code().value(), item);
+            return item;
+        }
+
+        @Override
+        public List<DictionaryItem> search(String query, int limit) {
+            String needle = query.toLowerCase(Locale.ROOT);
+            return rows.values().stream()
+                    .filter(item -> contains(needle, item.code().value(), item.name(),
+                            item.pattern()))
+                    .limit(limit)
+                    .toList();
+        }
+    }
+
+    public static final class Entities implements EntityRepository {
+
+        private final Map<String, LogicalEntity> versions = new LinkedHashMap<>();
+        private final Map<String, LogicalEntity> current = new LinkedHashMap<>();
+        private final Map<String, LifecycleStatus> conceptStatuses = new LinkedHashMap<>();
+        private final Dictionaries dictionaries;
+
+        public Entities(Dictionaries dictionaries) {
+            this.dictionaries = dictionaries;
+        }
+
+        public void putConcept(Code code, LifecycleStatus status) {
+            conceptStatuses.put(code.value(), status);
+        }
+
+        @Override
+        public LogicalEntity save(LogicalEntity entity) {
+            versions.put(key(entity.code(), entity.version()), entity);
+            current.put(entity.code().value(), entity);
+            return entity;
+        }
+
+        @Override
+        public Optional<LogicalEntity> find(Code code, SemVer version) {
+            return Optional.ofNullable(versions.get(key(code, version)));
+        }
+
+        @Override
+        public Optional<LogicalEntity> findCurrent(Code code) {
+            return Optional.ofNullable(current.get(code.value()));
+        }
+
+        @Override
+        public List<LogicalEntity> search(String query, int limit) {
+            String needle = query.toLowerCase(Locale.ROOT);
+            return current.values().stream()
+                    .filter(entity -> contains(needle, entity.code().value(), entity.name(),
+                            entity.description()))
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public Optional<LifecycleStatus> conceptStatus(Code conceptCode) {
+            return Optional.ofNullable(conceptStatuses.get(conceptCode.value()));
+        }
+
+        @Override
+        public Optional<DictionaryConstraint> dictionary(Code dictionaryCode) {
+            return dictionaries.findByCode(dictionaryCode).map(item -> new DictionaryConstraint(item.code(),
+                    item.dataType(), item.required(), item.length(), item.precision(), item.scale(),
+                    item.sensitivity(), item.status()));
+        }
+
+        @Override
+        public Optional<EntityView> entity(Code entityCode) {
+            return Optional.ofNullable(current.get(entityCode.value()))
+                    .map(entity -> new EntityView(entity.code(), entity.extendsCode().orElse(null),
+                            entity.version(), entity.status()));
+        }
+
+        public boolean hasVersion(String code, String version) {
+            return versions.containsKey(code + "@" + version);
+        }
+
+        private static String key(Code code, SemVer version) {
+            return code.value() + "@" + version;
+        }
+    }
+
+    public static final class ReferenceCounts implements ReferenceCounter {
+
+        private final Map<String, Integer> counts = new LinkedHashMap<>();
+
+        public void put(ReferenceKind kind, Code code, int count) {
+            counts.put(kind.name() + ":" + code.value(), count);
+        }
+
+        @Override
+        public int countFrom(ReferenceKind kind, Code code) {
+            return counts.getOrDefault(kind.name() + ":" + code.value(), 0);
+        }
+    }
+
+    public static final class Materializations implements MaterializationStore {
+
+        private final Map<UUID, Materialization> rows = new LinkedHashMap<>();
+        private final Map<String, UUID> targets = new LinkedHashMap<>();
+
+        @Override
+        public boolean exists(Code applicationCode, TargetKind targetKind, String targetName) {
+            return targets.containsKey(targetKey(applicationCode, targetKind, targetName));
+        }
+
+        @Override
+        public Materialization save(Materialization materialization) {
+            rows.put(materialization.id(), materialization);
+            targets.put(targetKey(materialization.applicationCode(), materialization.targetKind(),
+                    materialization.targetName()), materialization.id());
+            return materialization;
+        }
+
+        @Override
+        public Optional<Materialization> findById(UUID id) {
+            return Optional.ofNullable(rows.get(id));
+        }
+
+        @Override
+        public List<Materialization> findByApplication(Code applicationCode) {
+            return rows.values().stream()
+                    .filter(row -> row.applicationCode().equals(applicationCode))
+                    .toList();
+        }
+
+        public int size() {
+            return rows.size();
+        }
+
+        private static String targetKey(Code application, TargetKind kind, String name) {
+            return application.value() + "/" + kind + "/" + name;
+        }
+    }
+
+    public static final class ChangeRequests implements ChangeRequestStore {
+
+        private final Map<UUID, ChangeRequestProposal> rows = new LinkedHashMap<>();
+        private final IdGenerator ids;
+
+        public ChangeRequests(IdGenerator ids) {
+            this.ids = ids;
+        }
+
+        @Override
+        public UUID save(ChangeRequestProposal proposal, String message, Instant requestedAt) {
+            UUID id = ids.next();
+            rows.put(id, proposal);
+            return id;
+        }
+
+        public List<ChangeRequestProposal> proposals() {
+            return new ArrayList<>(rows.values());
+        }
+    }
+
+    private static boolean contains(String needle, String... fields) {
+        for (String field : fields) {
+            if (field != null && field.toLowerCase(Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

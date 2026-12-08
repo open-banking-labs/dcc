@@ -1,7 +1,7 @@
 package cn.org.openbanking.dcc.infra.persistence;
 
 import cn.org.openbanking.dcc.domain.catalog.Concept;
-import cn.org.openbanking.dcc.domain.catalog.ConceptCatalog;
+import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.Reference;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public class JpaConceptCatalog implements ConceptCatalog {
+public class JpaConceptCatalog implements ConceptRepository {
 
     private final ConceptJpaRepository concepts;
     private final ConceptAliasJpaRepository aliases;
@@ -52,6 +52,18 @@ public class JpaConceptCatalog implements ConceptCatalog {
     @Override
     public List<Reference> referencesOf(Code conceptCode) {
         return references.targets(tenants.current().value(), "CONCEPT", conceptCode.value());
+    }
+
+    @Override
+    public List<Concept> search(String query, int limit) {
+        UUID tenantId = tenants.current().value();
+        return SearchSupport.rank(query, concepts.findAllByTenantId(tenantId), limit,
+                row -> row.getCode(), row -> row.getName(), row -> row.getDefinition(),
+                row -> String.join(" ", aliases.findByTenantIdAndConceptId(tenantId, row.getId()).stream()
+                        .map(ConceptAliasEntity::getAlias).toList()))
+                .stream()
+                .map(row -> toDomain(tenantId, row))
+                .toList();
     }
 
     @Transactional

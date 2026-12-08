@@ -1,0 +1,17 @@
+package cn.org.openbanking.dcc.domain.materialize;
+
+import cn.org.openbanking.dcc.domain.shared.Code;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Persistence port for L3 aggregates; uniqueness check is inherited from {@link MaterializationRepository}. */
+public interface MaterializationStore extends MaterializationRepository {
+
+    Materialization save(Materialization materialization);
+
+    Optional<Materialization> findById(UUID id);
+
+    List<Materialization> findByApplication(Code applicationCode);
+}

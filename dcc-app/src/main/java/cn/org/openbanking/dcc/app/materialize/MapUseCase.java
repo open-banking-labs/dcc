@@ -1,0 +1,124 @@
+package cn.org.openbanking.dcc.app.materialize;
+
+import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.app.SystemIdGenerator;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
+import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
+import cn.org.openbanking.dcc.domain.materialize.Masking;
+import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
+import cn.org.openbanking.dcc.domain.materialize.OmittedField;
+import cn.org.openbanking.dcc.domain.materialize.TargetKind;
+import cn.org.openbanking.dcc.domain.model.EntityRepository;
+import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.ContentHash;
+import cn.org.openbanking.dcc.domain.shared.NotFoundException;
+import cn.org.openbanking.dcc.domain.shared.SemVer;
+import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Locale;
+
+/** Loads a frozen entity version plus its dictionary constraints, then saves an L3 projection. */
+public final class MapUseCase {
+
+    public record MappingCommand(String fieldCode, String targetField, Integer length, Integer precision,
+                                 Integer scale, Masking masking, Boolean nullable) {
+    }
+
+    public record OmittedCommand(String fieldCode, String reason) {
+    }
+
+    public record Command(String entityCode, String entityVersion, String applicationCode, TargetKind targetKind,
+                          String targetName, List<MappingCommand> fieldMappings,
+                          List<OmittedCommand> omittedFields) {
+    }
+
+    public record Artifact(String kind, String ref, String contentHash) {
+    }
+
+    public record Result(String materializationId, List<Artifact> artifacts) {
+    }
+
+    private final EntityRepository entities;
+    private final DictionaryRepository dictionaries;
+    private final MaterializationStore store;
+    private final IdGenerator ids;
+
+    public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store) {
+        this(entities, dictionaries, store, new SystemIdGenerator());
+    }
+
+    public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
+                      IdGenerator ids) {
+        this.entities = entities;
+        this.dictionaries = dictionaries;
+        this.store = store;
+        this.ids = ids;
+    }
+
+    @Transactional
+    public Result execute(Command command) {
+        require(command.entityCode(), "entityCode");
+        require(command.entityVersion(), "entityVersion");
+        require(command.applicationCode(), "applicationCode");
+        require(command.targetName(), "targetName");
+        if (command.targetKind() == null) {
+            throw new ValidationFailedException("targetKind is required", "targetKind");
+        }
+
+        Code entityCode = new Code(command.entityCode());
+        SemVer version = SemVer.parse(command.entityVersion());
+        Code application = new Code(command.applicationCode());
+        var entity = entities.find(entityCode, version)
+                .orElseThrow(() -> new NotFoundException(
+                        "Entity version not found: " + entityCode.value() + "@" + version));
+        for (var field : entity.fields()) {
+            if (field.dictionaryCode() != null
+                    && dictionaries.findByCode(field.dictionaryCode()).isEmpty()) {
+                throw new NotFoundException("Dictionary item not found: " + field.dictionaryCode().value());
+            }
+        }
+
+        List<FieldMapping> mappings = (command.fieldMappings() == null ? List.<MappingCommand>of()
+                : command.fieldMappings()).stream()
+                .map(this::mapping).toList();
+        List<OmittedField> omissions = (command.omittedFields() == null ? List.<OmittedCommand>of()
+                : command.omittedFields()).stream()
+                .map(item -> new OmittedField(new Code(require(item.fieldCode(), "fieldCode")),
+                        require(item.reason(), "reason")))
+                .toList();
+
+        Materialization materialization = Materialization.create(ids.next(), entityCode, version, application,
+                command.targetKind(), command.targetName(), mappings, omissions,
+                (code, entityVersion) -> entities.find(code, entityVersion), store);
+        Materialization saved = store.save(materialization);
+        String canonical = saved.id() + "|" + application.value() + "." + saved.targetName()
+                + "|" + saved.fieldMappings().stream().map(mapping -> mapping.targetField()).sorted().toList();
+        return new Result(saved.id().toString(),
+                List.of(new Artifact(saved.targetKind().name(), application.value() + "." + saved.targetName(),
+                        "sha256:" + ContentHash.sha256(canonical))));
+    }
+
+    private FieldMapping mapping(MappingCommand command) {
+        Masking masking = command.masking();
+        if (masking != null) {
+            try {
+                masking = Masking.valueOf(command.masking().name().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new ValidationFailedException("Invalid masking: " + command.masking(), "masking");
+            }
+        }
+        return FieldMapping.of(new Code(require(command.fieldCode(), "fieldCode")),
+                require(command.targetField(), "targetField"), command.length(), command.precision(),
+                command.scale(), masking, command.nullable());
+    }
+
+    private static String require(String value, String path) {
+        if (value == null || value.isBlank()) {
+            throw new ValidationFailedException(path + " is required", path);
+        }
+        return value.trim();
+    }
+}

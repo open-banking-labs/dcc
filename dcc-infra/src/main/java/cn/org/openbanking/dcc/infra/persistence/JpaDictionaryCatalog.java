@@ -1,7 +1,7 @@
 package cn.org.openbanking.dcc.infra.persistence;
 
-import cn.org.openbanking.dcc.domain.catalog.DictionaryCatalog;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.Reference;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public class JpaDictionaryCatalog implements DictionaryCatalog {
+public class JpaDictionaryCatalog implements DictionaryRepository {
 
     private final DictionaryJpaRepository dictionaries;
     private final DictionaryEnumJpaRepository enumValues;
@@ -42,6 +42,15 @@ public class JpaDictionaryCatalog implements DictionaryCatalog {
     @Override
     public List<Reference> referencesOf(Code dictionaryCode) {
         return references.targets(tenants.current().value(), ReferenceProjection.DICTIONARY, dictionaryCode.value());
+    }
+
+    @Override
+    public List<DictionaryItem> search(String query, int limit) {
+        return SearchSupport.rank(query, dictionaries.findAllByTenantId(tenants.current().value()), limit,
+                row -> row.getCode(), row -> row.getName(), row -> row.getPattern())
+                .stream()
+                .map(this::toDomain)
+                .toList();
     }
 
     @Transactional

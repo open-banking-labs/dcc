@@ -47,7 +47,7 @@
 ```
 
 错误：`VALIDATION_FAILED`。
-`usageCount` 必须真实统计，它是 Agent 判断“该复用还是新建”的主要依据。
+`usageCount` 必须真实统计：指向该目标的引用条数（例如 3 个实体字段引用它，则为 3）。它是 Agent 判断“该复用还是新建”的主要依据。
 
 ### `describe` · 详情
 
@@ -115,7 +115,13 @@
 { "code": "customer", "changeKind": "BREAKING", "changeRequestId": "...", "status": "PENDING_APPROVAL" }
 ```
 
-规则：`message` 必填，commit-style；`COMPATIBLE` 立即生效，`BREAKING` 只建变更请求，不写入。
+规则：
+
+- `message` 必填，commit-style。
+- `COMPATIBLE` 立即生效；`BREAKING` 只建变更请求，不写新版本。
+- 新建实体的初始版本为 `1.0.0`。
+- `EXTEND` 支持两种载荷：显式 `addFields` / `removeFields`，或全量 `fields`（按 code 差集推导新增与删除）。
+
 错误：`CODE_DUPLICATE`、`CONSTRAINT_LOOSER`、`EXTENDS_CYCLE`、`BREAKING_REQUIRES_APPROVAL`。
 
 ### `map` · 物化映射

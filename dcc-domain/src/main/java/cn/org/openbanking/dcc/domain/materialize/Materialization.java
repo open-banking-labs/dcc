@@ -112,6 +112,19 @@ public final class Materialization {
                 mappings, omissions);
     }
 
+    /** Reconstitutes a stored projection without re-running target uniqueness or publication checks. */
+    public static Materialization restore(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                          TargetKind targetKind, String targetName,
+                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields) {
+        if (id == null || entityCode == null || entityVersion == null || applicationCode == null
+                || targetKind == null || targetName == null || targetName.isBlank()) {
+            throw new ValidationFailedException("Materialization snapshot is incomplete", "materialization");
+        }
+        return new Materialization(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings == null ? List.of() : fieldMappings,
+                omittedFields == null ? List.of() : omittedFields);
+    }
+
     public UUID id() {
         return id;
     }

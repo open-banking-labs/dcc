@@ -86,6 +86,10 @@ public class MaterializationEntity {
         this.content = content;
     }
 
+    public String getContent() {
+        return content;
+    }
+
     public void setContentHash(String contentHash) {
         this.contentHash = contentHash;
     }
