@@ -1,0 +1,258 @@
+# MCP 工具契约
+
+> 状态：v2 草案
+> 更新：2026-12-08
+> 工具名不带前缀，命名空间由 server 承担。所有工具与 REST 共用 `dcc-app` 的同一用例。
+
+## 0. 设计规则
+
+1. **描述即 prompt**：每个工具描述必须写清「什么时候用」「什么时候不用」「一个最小示例」「错误码」。
+2. **语义化返回**：返回 `code`、`name`，不返回裸 UUID。
+3. **引用展开**：凡返回字段，内联所引用字典项的 `code`、`dataType`、约束。
+4. **体积上限**：单次返回 ≤ 32KB；超出返回摘要 + 子资源 URI。
+5. **结构化错误**：失败返回 `{code, message, details}`，见 [error-codes](error-codes.md)。
+6. **少而准**：不按 REST endpoint 一一映射；一个工具对应 Agent 的一个决策点。
+
+## 1. Tools
+
+### `search` · 复用检查
+
+**什么时候用**：准备新建概念、字段、实体、表或接口之前，先确认有没有现成的。
+**什么时候不用**：已知 `code` 要看完整定义 → 用 `describe`；要算影响面 → 用 `impact`。
+
+```json
+{
+  "query": "客户手机号",
+  "kinds": ["CONCEPT", "DICTIONARY", "ENTITY"],
+  "limit": 10
+}
+```
+
+返回：
+
+```json
+{
+  "results": [
+    {
+      "kind": "DICTIONARY",
+      "code": "phone.mobile",
+      "name": "手机号",
+      "summary": "STRING(32)，必填，模式 ^1[3-9]\\d{9}$",
+      "status": "ACTIVE",
+      "usageCount": 12,
+      "score": 0.93
+    }
+  ]
+}
+```
+
+错误：`VALIDATION_FAILED`。
+`usageCount` 必须真实统计，它是 Agent 判断“该复用还是新建”的主要依据。
+
+### `describe` · 详情
+
+**什么时候用**：拿到 code 后要看完整定义；或需要读某个版本的实体。
+**什么时候不用**：只知道自然语言描述 → 先 `search`。
+
+```json
+{ "kind": "ENTITY", "code": "customer", "version": "1.2.0" }
+```
+
+返回：对象本体 + `references`（展开的字典项）+ `lineage`（上游概念、下游载体）。
+错误：`NOT_FOUND`。
+
+### `validate` · 校验
+
+**什么时候用**：提交前自检；或想预判一次变更是不是破坏性的。
+**什么时候不用**：已经确定要写入 → 直接 `apply`（它内部会校验）。
+
+```json
+{
+  "kind": "ENTITY",
+  "payload": { "code": "customer", "fields": [] },
+  "baseVersion": "1.1.0"
+}
+```
+
+返回：
+
+```json
+{
+  "valid": false,
+  "changeKind": "BREAKING",
+  "violations": [
+    { "code": "IDENTITY_AMBIGUOUS", "path": "fields", "message": "必须恰好一个 identity 字段", "fix": "设置 identity=true" }
+  ],
+  "warnings": []
+}
+```
+
+`validate` 不落库，不产生副作用。
+
+### `apply` · 写入
+
+**什么时候用**：确认要创建或扩展元数据。
+**什么时候不用**：只想检查 → 用 `validate`。
+
+```json
+{
+  "kind": "ENTITY",
+  "payload": { "code": "customer", "conceptCode": "customer", "fields": [] },
+  "mode": "CREATE",
+  "message": "feat(customer): add entity"
+}
+```
+
+返回（兼容扩展）：
+
+```json
+{ "code": "customer", "version": "1.2.0", "status": "ACTIVE", "changeKind": "COMPATIBLE" }
+```
+
+返回（破坏性变更）：
+
+```json
+{ "code": "customer", "changeKind": "BREAKING", "changeRequestId": "...", "status": "PENDING_APPROVAL" }
+```
+
+规则：`message` 必填，commit-style；`COMPATIBLE` 立即生效，`BREAKING` 只建变更请求，不写入。
+错误：`CODE_DUPLICATE`、`CONSTRAINT_LOOSER`、`EXTENDS_CYCLE`、`BREAKING_REQUIRES_APPROVAL`。
+
+### `map` · 物化映射
+
+**什么时候用**：实体定稿后，把它落到表、接口或消息。
+**什么时候不用**：还没确定实体版本 → 先 `apply`。
+
+```json
+{
+  "entityCode": "customer",
+  "entityVersion": "1.2.0",
+  "applicationCode": "crm",
+  "targetKind": "TABLE",
+  "targetName": "customer",
+  "fieldMappings": [{ "fieldCode": "mobile", "targetField": "mobile", "masking": "PARTIAL" }],
+  "omittedFields": []
+}
+```
+
+返回：
+
+```json
+{ "materializationId": "...", "artifacts": [{ "kind": "TABLE", "ref": "crm.customer", "contentHash": "sha256:..." }] }
+```
+
+错误：`REQUIRED_FIELD_UNMAPPED`、`TARGET_DUPLICATE`、`TARGET_TYPE_NARROWED`、`MASKING_MISSING`、`FK_TARGET_MISSING`。
+
+### `generate` · 生成
+
+**什么时候用**：需要一个可落库、可交付的产物。
+**什么时候不用**：只想看定义 → `describe`。
+
+```json
+{
+  "entityCode": "customer",
+  "entityVersion": "1.2.0",
+  "applicationCode": "crm",
+  "targetKind": "TABLE",
+  "targetName": "customer",
+  "format": "DDL"
+}
+```
+
+`format` ∈ `DDL` | `OPENAPI` | `DTO` | `VALIDATION`。
+返回：
+
+```json
+{
+  "modelRef": "customer@sha256:abc...",
+  "files": [{ "name": "customer.sql", "mediaType": "text/x-sql", "sha256": "...", "content": "..." }]
+}
+```
+
+错误：`NOT_FOUND`、`GENERATION_FAILED`。
+
+### `impact` · 影响面
+
+**什么时候用**：准备改或弃用一个定义之前。
+**什么时候不用**：刚建的东西，确定没人引用。
+
+```json
+{ "kind": "DICTIONARY", "code": "phone.mobile", "change": "DEPRECATE" }
+```
+
+返回：
+
+```json
+{
+  "total": 3,
+  "impacts": [
+    { "kind": "ENTITY", "code": "customer", "field": "mobile", "reason": "references", "severity": "BREAKING" }
+  ]
+}
+```
+
+错误：`NOT_FOUND`。
+
+### `drift` · 漂移检查
+
+**什么时候用**：生成并落库之后；或怀疑有人绕过平台改过表/接口。
+**什么时候不用**：还没生成过。
+
+```json
+{ "applicationCode": "crm", "environmentCode": "dev", "scope": ["TABLE"] }
+```
+
+返回：
+
+```json
+{
+  "checkedAt": "2026-12-08T09:00:00Z",
+  "findings": [
+    { "kind": "TABLE", "target": "crm.customer", "path": "indexes.idx_mobile", "expected": null, "actual": "CREATE INDEX ...", "severity": "ERROR" }
+  ]
+}
+```
+
+无漂移时 `findings` 为空数组。错误只在检查无法执行时抛出。
+
+## 2. Resources
+
+只读、按 URI 定位、可缓存。返回体遵守引用展开与体积上限。
+
+| URI | 内容 |
+|---|---|
+| `meta://concept/{code}` | 概念 + 别名 + 引用计数 |
+| `meta://dictionary/{code}` | 字典项完整定义 |
+| `meta://dictionary/{group}` | 分组摘要列表 |
+| `meta://entity/{code}@{version}` | 实体完整定义，字段内联字典项 |
+| `meta://entity/{code}/fields` | 仅字段列表 |
+| `meta://table/{application}/{name}` | 载体表结构 |
+| `meta://api/{application}/{code}` | 载体接口定义 |
+
+规则：Resource 不提供写操作；写一律走 Tool。
+
+## 3. Prompts
+
+| 名称 | 用途 |
+|---|---|
+| `generate-table` | 从实体 + 映射生成建表方案，要求先校验再生成 |
+| `review-change` | 对一次变更生成评审清单，重点列出破坏性与引用 |
+
+## 4. Completion
+
+对 `concept`、`field`、`entity` 三类 code 提供补全候选，数据来自 `search` 的轻量索引。
+
+## 5. 与 REST 的对应
+
+| Tool | REST |
+|---|---|
+| `search` | `GET /api/v1/search` |
+| `describe` | `GET /api/v1/{kind}/{code}` |
+| `validate` | `POST /api/v1/{kind}/validate` |
+| `apply` | `POST /api/v1/{kind}` / `PATCH` |
+| `map` | `POST /api/v1/materializations` |
+| `generate` | `POST /api/v1/generate` |
+| `impact` | `GET /api/v1/impact` |
+| `drift` | `POST /api/v1/drift` |
+
+两者必须调用同一用例；契约测试断言同一请求在两种入口返回一致。
