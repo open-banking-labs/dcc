@@ -18,7 +18,8 @@ public enum LifecycleStatus {
         return this == ACTIVE || this == DEPRECATED;
     }
 
+    /** Draft items may be referenced while a graph is being built; only deprecated items are closed. */
     public boolean canBeNewlyReferenced() {
-        return this == ACTIVE;
+        return this != DEPRECATED;
     }
 }

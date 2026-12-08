@@ -90,3 +90,7 @@ application-local.yml
 # Go CLI build output
 dcc-cli/bin/
 dcc-cli/dist/
+
+# H2 dev database
+dcc-data*.db
+dcc-data*.trace.db

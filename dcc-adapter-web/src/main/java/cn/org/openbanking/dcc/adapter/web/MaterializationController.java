@@ -1,0 +1,27 @@
+package cn.org.openbanking.dcc.adapter.web;
+
+import cn.org.openbanking.dcc.app.materialize.MapUseCase;
+import cn.org.openbanking.dcc.client.MapRequest;
+import cn.org.openbanking.dcc.client.MapResponse;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1")
+public final class MaterializationController {
+
+    private final MapUseCase map;
+    private final ProtocolMapper mapper;
+
+    public MaterializationController(MapUseCase map, ProtocolMapper mapper) {
+        this.map = map;
+        this.mapper = mapper;
+    }
+
+    @PostMapping("/materializations")
+    public MapResponse materialize(@RequestBody MapRequest request) {
+        return mapper.map(map.execute(mapper.mapCommand(request)));
+    }
+}

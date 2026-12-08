@@ -61,6 +61,7 @@
 - `ENUM` 必须有非空 `enumValues`；非 `ENUM` 不得有。
 - `length` 只能用于 `STRING`；`precision/scale` 只能用于 `DECIMAL`。
 - 存在引用它的 `LogicalField` 时不可删除；`DEPRECATED` 后新字段不得再引用。
+- `DRAFT` 可以被引用（草稿态建图）；发布是治理动作，不阻断建设闭环。
 
 ## 2. L2 逻辑实体
 
@@ -132,7 +133,7 @@
 - `(applicationCode, targetKind, targetName)` 唯一。
 - 实体所有 `required=true` 的字段，必须被映射，或出现在 `omittedFields` 且带原因。
 - `identity` 字段必须映射。
-- 引用的 `entityCode@entityVersion` 必须存在且已发布。
+- 引用的 `entityCode@entityVersion` 必须存在且未弃用（`DRAFT` 可映射）。
 - 外键目标必须存在于同一应用的同环境载体中。
 
 ### 3.2 FieldMapping（值对象）

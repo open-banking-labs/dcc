@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: dcc
+  datasource:
+    url: jdbc:h2:file:./dcc-data;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  ai:
+    mcp:
+      server:
+        name: dcc
+        version: 2.0.0
+        type: SYNC
+        protocol: STREAMABLE
+        capabilities:
+          tool: true
+
+server:
+  port: 8080

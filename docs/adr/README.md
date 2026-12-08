@@ -16,6 +16,7 @@
 | [0006](0006-cli-as-mcp-client.md) | CLI 是 MCP 客户端，不另开命令 API | 已接受 |
 | [0007](0007-platform-plane.md) | 平台面独立于元数据面 | 已接受 |
 | [0008](0008-snapshot-persistence.md) | 版本用快照存储，查询用投影表 | 已接受 |
+| [0009](0009-draft-can-be-referenced.md) | 草稿态可被引用，发布是治理动作 | 已接受 |
 
 ## 什么时候写
 

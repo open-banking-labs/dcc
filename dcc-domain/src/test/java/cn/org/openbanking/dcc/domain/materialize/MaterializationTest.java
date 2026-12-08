@@ -141,13 +141,22 @@ class MaterializationTest {
     }
 
     @Test
-    void unpublishedEntityVersionCannotBeMaterialized() {
+    void deprecatedEntityVersionCannotBeMaterialized() {
         DomainException error = catchThrowableOfType(
-                () -> create(mappings(), List.of(), (application, kind, name) -> false, draftEntity()),
+                () -> create(mappings(), List.of(), (application, kind, name) -> false,
+                        publishedEntity().deprecate()),
                 DomainException.class);
 
         assertThat(error).isNotNull();
         assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+    }
+
+    @Test
+    void draftEntityVersionCanBeMaterialized() {
+        Materialization materialization = create(mappings(), List.of(), (application, kind, name) -> false,
+                draftEntity());
+
+        assertThat(materialization).isNotNull();
     }
 
     private Materialization create(List<FieldMapping> fieldMappings, List<OmittedField> omittedFields) {

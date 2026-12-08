@@ -3,7 +3,6 @@ package cn.org.openbanking.dcc.infra.persistence.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 
 import java.time.OffsetDateTime;
@@ -34,7 +33,6 @@ public class MaterializationEntity {
     @Column(name = "target_name", nullable = false)
     private String targetName;
 
-    @Lob
     @Column(nullable = false)
     private String content;
 

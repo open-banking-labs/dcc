@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Loads a frozen entity version plus its dictionary constraints, then saves an L3 projection. */
-public final class MapUseCase {
+public class MapUseCase {
 
     public record MappingCommand(String fieldCode, String targetField, Integer length, Integer precision,
                                  Integer scale, Masking masking, Boolean nullable) {

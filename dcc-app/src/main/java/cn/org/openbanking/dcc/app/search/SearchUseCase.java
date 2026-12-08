@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Cross-kind reuse search; usageCount comes from the real reference projection. */
-public final class SearchUseCase {
+public class SearchUseCase {
 
     public record Command(String query, List<String> kinds, int limit) {
     }

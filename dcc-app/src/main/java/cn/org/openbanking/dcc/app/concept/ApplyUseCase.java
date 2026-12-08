@@ -32,7 +32,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /** Single write entry point. COMPATIBLE saves a new version; BREAKING only writes a ChangeRequest. */
-public final class ApplyUseCase {
+public class ApplyUseCase {
 
     public record Command(MetadataKind kind, Map<String, Object> payload, ApplyMode mode, String message) {
     }

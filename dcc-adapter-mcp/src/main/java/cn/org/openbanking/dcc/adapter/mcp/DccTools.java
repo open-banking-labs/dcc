@@ -1,0 +1,154 @@
+package cn.org.openbanking.dcc.adapter.mcp;
+
+import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
+import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
+import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
+import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
+import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
+import cn.org.openbanking.dcc.app.materialize.MapUseCase;
+import cn.org.openbanking.dcc.app.search.SearchUseCase;
+import cn.org.openbanking.dcc.client.FieldMappingRequest;
+import cn.org.openbanking.dcc.client.OmittedFieldRequest;
+import cn.org.openbanking.dcc.client.ToolError;
+import cn.org.openbanking.dcc.domain.shared.DomainException;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/** One tool per Agent decision point. Every tool delegates to the same dcc-app use case as REST. */
+@Component
+public final class DccTools {
+
+    private final SearchUseCase search;
+    private final DescribeUseCase describe;
+    private final ValidateUseCase validate;
+    private final ApplyUseCase apply;
+    private final MapUseCase map;
+    private final GenerateUseCase generate;
+    private final ImpactUseCase impact;
+    private final McpProtocolMapper mapper;
+
+    public DccTools(SearchUseCase search, DescribeUseCase describe, ValidateUseCase validate, ApplyUseCase apply,
+                    MapUseCase map, GenerateUseCase generate, ImpactUseCase impact, McpProtocolMapper mapper) {
+        this.search = search;
+        this.describe = describe;
+        this.validate = validate;
+        this.apply = apply;
+        this.map = map;
+        this.generate = generate;
+        this.impact = impact;
+        this.mapper = mapper;
+    }
+
+    @McpTool(name = "search", description = """
+            什么时候用：准备新建概念、字段、字典项、实体、表或接口之前，先查有没有可复用的定义。
+            什么时候不用：已知 code 要看完整定义 → describe；要算影响面 → impact。
+            一个示例：{"query":"客户手机号","kinds":["DICTIONARY"],"limit":10}
+            错误码：VALIDATION_FAILED。usageCount 是真实引用条数，是复用决策的主要依据。
+            """)
+    public Object search(@McpToolParam(description = "自然语言查询，如「客户手机号」", required = true) String query,
+                         @McpToolParam(description = "可选类型 CONCEPT/DICTIONARY/ENTITY；留空查全部") List<String> kinds,
+                         @McpToolParam(description = "最多返回条数，默认 10") Integer limit) {
+        return call(() -> mapper.search(search.execute(new SearchUseCase.Command(query, kinds,
+                limit == null ? 10 : limit))));
+    }
+
+    @McpTool(name = "describe", description = """
+            什么时候用：拿到 code 后看完整定义，或读取实体的某个具体版本。
+            什么时候不用：只知道自然语言描述 → 先 search；要判断谁在引用 → impact。
+            一个示例：{"kind":"ENTITY","code":"customer","version":"1.2.0"}
+            错误码：NOT_FOUND、VALIDATION_FAILED。返回的 references 已内联字典项的 code、dataType 与约束。
+            """)
+    public Object describe(@McpToolParam(description = "类型 CONCEPT/DICTIONARY/ENTITY", required = true) String kind,
+                           @McpToolParam(description = "语义化 code，如 customer", required = true) String code,
+                           @McpToolParam(description = "可选实体版本，如 1.2.0") String version) {
+        return call(() -> mapper.describe(describe.execute(new DescribeUseCase.Command(mapper.kind(kind), code,
+                version))));
+    }
+
+    @McpTool(name = "validate", description = """
+            什么时候用：提交前自检，或预判一次变更是不是破坏性的；不落库、无副作用。
+            什么时候不用：已经确定要写入 → apply（它内部会校验）。
+            一个示例：{"kind":"ENTITY","payload":{"code":"customer","fields":[]},"baseVersion":"1.1.0"}
+            错误码：VALIDATION_FAILED。违反领域不变量时返回 valid=false 与 violations，不抛异常。
+            """)
+    public Object validate(@McpToolParam(description = "类型 CONCEPT/DICTIONARY/ENTITY", required = true) String kind,
+                           @McpToolParam(description = "定义载荷对象", required = true) Map<String, Object> payload,
+                           @McpToolParam(description = "可选基线版本") String baseVersion) {
+        return call(() -> mapper.validate(validate.execute(mapper.validateCommand(kind, payload, baseVersion))));
+    }
+
+    @McpTool(name = "apply", description = """
+            什么时候用：确认要创建或扩展元数据时写入。
+            什么时候不用：只想检查 → validate；只要看定义 → describe。
+            一个示例：{"kind":"ENTITY","payload":{"code":"customer","conceptCode":"customer","fields":[]},"mode":"CREATE","message":"feat(customer): add entity"}
+            错误码：CODE_DUPLICATE、CONSTRAINT_LOOSER、EXTENDS_CYCLE、BREAKING_REQUIRES_APPROVAL。
+            message 必填且用 commit 风格；BREAKING 只返回 changeRequestId，不写新版本。
+            """)
+    public Object apply(@McpToolParam(description = "类型 CONCEPT/DICTIONARY/ENTITY", required = true) String kind,
+                        @McpToolParam(description = "定义载荷对象", required = true) Map<String, Object> payload,
+                        @McpToolParam(description = "CREATE 或 EXTEND，默认 CREATE") String mode,
+                        @McpToolParam(description = "commit 风格的变更说明，必填", required = true) String message) {
+        return call(() -> mapper.apply(apply.execute(mapper.applyCommand(kind, payload, mode, message))));
+    }
+
+    @McpTool(name = "map", description = """
+            什么时候用：实体版本定稿后，把它物化到表、接口或消息载体。
+            什么时候不用：还没确定实体版本 → 先 apply；只想看定义 → describe。
+            一个示例：{"entityCode":"customer","entityVersion":"1.2.0","applicationCode":"crm","targetKind":"TABLE","targetName":"customer","fieldMappings":[]}
+            错误码：REQUIRED_FIELD_UNMAPPED、TARGET_DUPLICATE、TARGET_TYPE_NARROWED、MASKING_MISSING、FK_TARGET_MISSING。
+            """)
+    public Object map(@McpToolParam(description = "实体 code", required = true) String entityCode,
+                      @McpToolParam(description = "冻结的实体版本", required = true) String entityVersion,
+                      @McpToolParam(description = "应用 code", required = true) String applicationCode,
+                      @McpToolParam(description = "TABLE/API/MESSAGE", required = true) String targetKind,
+                      @McpToolParam(description = "载体名称", required = true) String targetName,
+                      @McpToolParam(description = "字段映射列表") List<FieldMappingRequest> fieldMappings,
+                      @McpToolParam(description = "被显式省略的必填字段") List<OmittedFieldRequest> omittedFields) {
+        return call(() -> mapper.map(map.execute(mapper.mapCommand(entityCode, entityVersion, applicationCode,
+                targetKind, targetName, fieldMappings, omittedFields))));
+    }
+
+    @McpTool(name = "generate", description = """
+            什么时候用：需要一个可落库、可交付的派生产物时。
+            什么时候不用：只想看定义 → describe；还没做物化映射 → map。
+            一个示例：{"entityCode":"customer","entityVersion":"1.2.0","applicationCode":"crm","targetKind":"TABLE","targetName":"customer","format":"DDL"}
+            错误码：NOT_FOUND、GENERATION_FAILED。format ∈ DDL/OPENAPI/DTO/VALIDATION。
+            """)
+    public Object generate(@McpToolParam(description = "实体 code", required = true) String entityCode,
+                           @McpToolParam(description = "冻结的实体版本", required = true) String entityVersion,
+                           @McpToolParam(description = "应用 code", required = true) String applicationCode,
+                           @McpToolParam(description = "TABLE/API/MESSAGE", required = true) String targetKind,
+                           @McpToolParam(description = "载体名称", required = true) String targetName,
+                           @McpToolParam(description = "DDL/OPENAPI/DTO/VALIDATION", required = true) String format) {
+        return call(() -> mapper.generate(generate.execute(mapper.generateCommand(entityCode, entityVersion,
+                applicationCode, targetKind, targetName, format))));
+    }
+
+    @McpTool(name = "impact", description = """
+            什么时候用：准备改或弃用一个定义之前，先看真实引用面。
+            什么时候不用：刚建好且确定没人引用；只想看自身定义 → describe。
+            一个示例：{"kind":"DICTIONARY","code":"phone.mobile","change":"DEPRECATE"}
+            错误码：NOT_FOUND。total 与 impacts 条数一致，impacts 给出引用方的 kind、code、字段与严重级别。
+            """)
+    public Object impact(@McpToolParam(description = "CONCEPT/DICTIONARY/ENTITY", required = true) String kind,
+                         @McpToolParam(description = "目标 code", required = true) String code,
+                         @McpToolParam(description = "计划变更，如 DEPRECATE/DELETE", required = true) String change) {
+        return call(() -> mapper.impact(impact.execute(mapper.impactCommand(kind, code, change))));
+    }
+
+    private static Object call(Supplier<Object> action) {
+        try {
+            return action.get();
+        } catch (DomainException error) {
+            return new ToolError(error.code(), error.getMessage(), error.details());
+        } catch (IllegalArgumentException error) {
+            return new ToolError("VALIDATION_FAILED", error.getMessage(),
+                    Map.of("message", error.getMessage() == null ? "" : error.getMessage()));
+        }
+    }
+}

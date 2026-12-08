@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Checks a candidate definition by building it with the same factories apply uses; never writes. */
-public final class ValidateUseCase {
+public class ValidateUseCase {
 
     public record Command(MetadataKind kind, Map<String, Object> payload, String baseVersion) {
     }

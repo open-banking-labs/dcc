@@ -1,0 +1,65 @@
+package cn.org.openbanking.dcc;
+
+import cn.org.openbanking.dcc.app.GeneratorPort;
+import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
+import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
+import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
+import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
+import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
+import cn.org.openbanking.dcc.app.materialize.MapUseCase;
+import cn.org.openbanking.dcc.app.search.SearchUseCase;
+import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
+import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
+import cn.org.openbanking.dcc.domain.model.ChangeRequestStore;
+import cn.org.openbanking.dcc.domain.model.EntityRepository;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/** Assembles the use cases once; REST and MCP inject the very same bean instances. */
+@Configuration(proxyBeanMethods = false)
+public class UseCaseConfiguration {
+
+    @Bean
+    public SearchUseCase searchUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
+                                       EntityRepository entities, ReferenceCounter references) {
+        return new SearchUseCase(concepts, dictionaries, entities, references);
+    }
+
+    @Bean
+    public DescribeUseCase describeUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
+                                           EntityRepository entities) {
+        return new DescribeUseCase(concepts, dictionaries, entities);
+    }
+
+    @Bean
+    public ValidateUseCase validateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
+                                           EntityRepository entities) {
+        return new ValidateUseCase(concepts, dictionaries, entities);
+    }
+
+    @Bean
+    public ApplyUseCase applyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
+                                     EntityRepository entities, ChangeRequestStore changeRequests) {
+        return new ApplyUseCase(concepts, dictionaries, entities, changeRequests);
+    }
+
+    @Bean
+    public MapUseCase mapUseCase(EntityRepository entities, DictionaryRepository dictionaries,
+                                 MaterializationStore materializations) {
+        return new MapUseCase(entities, dictionaries, materializations);
+    }
+
+    @Bean
+    public GenerateUseCase generateUseCase(EntityRepository entities, DictionaryRepository dictionaries,
+                                           MaterializationStore materializations, GeneratorPort generator) {
+        return new GenerateUseCase(entities, dictionaries, materializations, generator);
+    }
+
+    @Bean
+    public ImpactUseCase impactUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
+                                       EntityRepository entities, ReferenceCounter references) {
+        return new ImpactUseCase(concepts, dictionaries, entities, references);
+    }
+}

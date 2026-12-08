@@ -10,6 +10,8 @@ public interface ReferenceJpaRepository extends JpaRepository<ReferenceEntity, U
 
     List<ReferenceEntity> findByTenantIdAndToKindAndToCode(UUID tenantId, String toKind, String toCode);
 
+    List<ReferenceEntity> findByTenantIdAndToCode(UUID tenantId, String toCode);
+
     int countByTenantIdAndFromKindAndToCode(UUID tenantId, String fromKind, String toCode);
 
     void deleteByTenantIdAndFromKindAndFromCode(UUID tenantId, String fromKind, String fromCode);

@@ -61,8 +61,8 @@ public final class LogicalEntity {
         assertSingleIdentity(copiedFields);
         LifecycleStatus conceptStatus = references.conceptStatus(conceptCode)
                 .orElseThrow(() -> new NotFoundException("Concept not found: " + conceptCode.value()));
-        if (conceptStatus != LifecycleStatus.ACTIVE) {
-            throw new ValidationFailedException("Concept must be ACTIVE: " + conceptCode.value(), "conceptCode");
+        if (conceptStatus == LifecycleStatus.DEPRECATED) {
+            throw new ValidationFailedException("Concept is deprecated: " + conceptCode.value(), "conceptCode");
         }
         if (extendsCode != null) {
             assertPublishedParent(extendsCode, references);
@@ -249,7 +249,7 @@ public final class LogicalEntity {
     private static void assertPublishedParent(Code parentCode, ModelReferences references) {
         EntityView parent = references.entity(parentCode)
                 .orElseThrow(() -> new NotFoundException("Parent entity not found: " + parentCode.value()));
-        if (!parent.status().isPublished()) {
+        if (parent.status() == cn.org.openbanking.dcc.domain.shared.LifecycleStatus.DEPRECATED) {
             throw new ValidationFailedException("Parent entity must be published: " + parentCode.value(), "extendsCode");
         }
     }

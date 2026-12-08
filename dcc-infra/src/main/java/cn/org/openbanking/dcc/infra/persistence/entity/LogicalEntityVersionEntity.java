@@ -3,7 +3,6 @@ package cn.org.openbanking.dcc.infra.persistence.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 
 import java.time.OffsetDateTime;
@@ -22,7 +21,6 @@ public class LogicalEntityVersionEntity {
     @Column(nullable = false)
     private String version;
 
-    @Lob
     @Column(nullable = false)
     private String content;
 

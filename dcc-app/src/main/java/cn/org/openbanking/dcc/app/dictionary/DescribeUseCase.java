@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Reads L1/L2 definitions and inlines referenced dictionary items into entity fields. */
-public final class DescribeUseCase {
+public class DescribeUseCase {
 
     public record Command(MetadataKind kind, String code, String version) {
     }

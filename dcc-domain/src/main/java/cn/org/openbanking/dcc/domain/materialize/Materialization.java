@@ -62,7 +62,7 @@ public final class Materialization {
         if (!entity.code().equals(entityCode) || !entity.version().equals(entityVersion)) {
             throw new NotFoundException("Entity version not found: " + entityCode.value() + "@" + entityVersion);
         }
-        if (!entity.status().isPublished()) {
+        if (entity.status() == cn.org.openbanking.dcc.domain.shared.LifecycleStatus.DEPRECATED) {
             throw new ValidationFailedException("Entity version must be published: "
                     + entityCode.value() + "@" + entityVersion, "entityVersion");
         }
