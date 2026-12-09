@@ -1,0 +1,64 @@
+import { expect, test, type Page } from '@playwright/test'
+
+function uniqueCode(): string {
+  return `e2e_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+}
+
+async function createConcept(page: Page, code: string): Promise<void> {
+  await page.goto('/concepts')
+  await expect(page.getByRole('heading', { name: '概念', level: 1 })).toBeVisible()
+  await page.getByLabel('编码 *', { exact: true }).fill(code)
+  await page.getByLabel('名称 *', { exact: true }).fill(`E2E 概念 ${code}`)
+  await page.getByLabel('定义', { exact: true }).fill('E2E 自动创建的概念')
+  await page.getByRole('button', { name: '创建概念' }).click()
+
+  const conceptTable = page.getByRole('table').filter({
+    has: page.getByRole('columnheader', { name: '编码', exact: true }),
+  })
+  await expect(conceptTable.getByRole('link', { name: code })).toBeVisible()
+}
+
+test('首页加载：侧边栏与标题可见', async ({ page }) => {
+  await page.goto('/')
+
+  await expect(page).toHaveURL(/\/search$/)
+  await expect(page).toHaveTitle('DCC 元数据控制台')
+  const sidebar = page.getByRole('complementary')
+  await expect(sidebar).toBeVisible()
+  await expect(sidebar.getByText('DCC 控制台')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '搜索', level: 1 })).toBeVisible()
+})
+
+test('创建概念：唯一编码创建后出现在列表', async ({ page }) => {
+  const code = uniqueCode()
+  await createConcept(page, code)
+})
+
+test('搜索：按唯一编码可搜到刚创建的概念', async ({ page }) => {
+  const code = uniqueCode()
+  await createConcept(page, code)
+
+  await page.getByRole('navigation').getByRole('link', { name: '搜索' }).click()
+  await expect(page.getByRole('heading', { name: '搜索', level: 1 })).toBeVisible()
+  await page.getByLabel('关键词', { exact: true }).fill(code)
+  await page.getByRole('button', { name: '搜索', exact: true }).click()
+
+  const results = page.getByRole('table')
+  await expect(results.getByRole('link', { name: code })).toBeVisible()
+})
+
+test('运营台：可打开并显示租户列表表头', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: '运营台' }).click()
+
+  await expect(page).toHaveURL(/\/admin$/)
+  await expect(page.getByRole('heading', { name: '运营台', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '租户列表', level: 2 })).toBeVisible()
+
+  const tenants = page.getByRole('table').filter({
+    has: page.getByRole('columnheader', { name: '套餐', exact: true }),
+  })
+  for (const header of ['编码', '名称', '状态', '套餐']) {
+    await expect(tenants.getByRole('columnheader', { name: header, exact: true })).toBeVisible()
+  }
+})

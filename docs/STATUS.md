@@ -18,7 +18,11 @@
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
 | 平台面（租户/套餐/计量/账单/配额/支付） | 可用 | 测试 + 配额阻断 + fake 支付 |
 | Docker 打包 | 可用 | 首尔机镜像 + compose（Postgres） |
-| Go CLI | 可用 | 首尔机构建，对 18081 实例 search 成功 |
+| Go CLI | 可用 | 首尔机构建，对 18081 实例 map/generate 成功 |
+| 鉴权 | 可用 | dev/jwt 双模式，5 个安全测试 |
+| 漂移 / @MetaRef | 可用 | 3 类漂移 + 注解校验器测试 |
+| E2E | 可用 | Playwright 4 用例通过 |
+| CI | 已写 | GitHub Actions 四个 job，本机逐项复现 |
 
 真实冒烟记录：
 
