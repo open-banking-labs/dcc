@@ -8,6 +8,7 @@
 | [PLAN](PLAN.md) | 为什么要做、做到什么程度 |
 | [architecture](architecture.md) | 系统怎么分层、模块怎么切 |
 | [glossary](glossary.md) | 这些词是什么意思 |
+| [STATUS](STATUS.md) | 现在有什么、还差什么 |
 | [adr/](adr/) | 为什么这样决策 |
 
 ## 给 agent 看的
