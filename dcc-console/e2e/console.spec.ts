@@ -1,7 +1,29 @@
 import { expect, test, type Page } from '@playwright/test'
 
+const API_BASE = process.env.DCC_E2E_URL ?? 'http://localhost:18090'
+
 function uniqueCode(): string {
   return `e2e_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+}
+
+function apiHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const token = process.env.DCC_E2E_TOKEN
+  if (token) headers.Authorization = `Bearer ${token}`
+  return headers
+}
+
+/** Setup writes go through the same REST API the UI uses, so tests never import app internals. */
+async function apiCall<T>(page: Page, method: 'GET' | 'POST', path: string, data?: unknown): Promise<T> {
+  const response = await page.request.fetch(`${API_BASE}/api/v1${path}`, {
+    method,
+    headers: apiHeaders(),
+    data,
+  })
+  if (!response.ok()) {
+    throw new Error(`${method} ${path} -> ${response.status()} ${await response.text()}`)
+  }
+  return (await response.json()) as T
 }
 
 test.beforeEach(async ({ page }) => {
@@ -31,23 +53,15 @@ async function createConcept(page: Page, code: string): Promise<void> {
 async function prepareMaterializationFixture(page: Page): Promise<{ entityCode: string; targetName: string }> {
   const entityCode = uniqueCode()
   const targetName = `${entityCode}_target`
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  const token = process.env.DCC_E2E_TOKEN
-  if (token) headers.Authorization = `Bearer ${token}`
-  const post = (path: string, data: unknown) =>
-    page.request.post(`${process.env.DCC_E2E_URL ?? 'http://localhost:18090'}/api/v1${path}`, { data, headers })
-
-  const concept = await post('/concepts', {
+  await apiCall(page, 'POST', '/concepts', {
     code: entityCode, name: `E2E ${entityCode}`, definition: 'E2E 自动创建的概念',
   })
-  expect(concept.ok(), await concept.text()).toBeTruthy()
   const dictionaryCode = `${entityCode}.id_dict`
-  const dictionary = await post('/dictionaries', {
+  await apiCall(page, 'POST', '/dictionaries', {
     code: dictionaryCode, name: `E2E ${entityCode} ID`, dataType: 'UUID',
     required: true, sensitivity: 'INTERNAL',
   })
-  expect(dictionary.ok(), await dictionary.text()).toBeTruthy()
-  const entity = await post('/entities', {
+  await apiCall(page, 'POST', '/entities', {
     code: entityCode,
     conceptCode: entityCode,
     name: `E2E ${entityCode}`,
@@ -57,8 +71,68 @@ async function prepareMaterializationFixture(page: Page): Promise<{ entityCode: 
       identity: true, sensitivity: 'INTERNAL',
     }],
   })
-  expect(entity.ok(), await entity.text()).toBeTruthy()
   return { entityCode, targetName }
+}
+
+interface PendingChangeFixture {
+  entityCode: string
+  changeRequestId: string
+}
+
+/**
+ * Published entity with two fields, then a removal of the non-identity field.
+ * Removing any published field is breaking, so the apply returns a PENDING change request.
+ */
+async function preparePendingChangeRequest(page: Page): Promise<PendingChangeFixture> {
+  const entityCode = uniqueCode()
+  await apiCall(page, 'POST', '/concepts', {
+    code: entityCode, name: `E2E ${entityCode}`, definition: 'E2E 变更请求夹具',
+  })
+  const identityDictionary = `${entityCode}.id_dict`
+  const labelDictionary = `${entityCode}.label_dict`
+  await apiCall(page, 'POST', '/dictionaries', {
+    code: identityDictionary, name: `E2E ${entityCode} ID`, dataType: 'UUID',
+    required: true, sensitivity: 'INTERNAL',
+  })
+  await apiCall(page, 'POST', '/dictionaries', {
+    code: labelDictionary, name: `E2E ${entityCode} Label`, dataType: 'STRING',
+    length: 64, sensitivity: 'INTERNAL',
+  })
+  await apiCall(page, 'POST', '/entities', {
+    code: entityCode,
+    conceptCode: entityCode,
+    name: `E2E ${entityCode}`,
+    version: '1.0.0',
+    fields: [
+      {
+        code: `${entityCode}.id`, name: 'ID', dictionaryCode: identityDictionary, required: true,
+        identity: true, sensitivity: 'INTERNAL',
+      },
+      {
+        code: `${entityCode}.label`, name: 'Label', dictionaryCode: labelDictionary,
+        required: false, sensitivity: 'INTERNAL',
+      },
+    ],
+  })
+  await apiCall(page, 'POST', `/entities/${encodeURIComponent(entityCode)}/publish`)
+
+  const applied = await apiCall<{ status: string; changeKind: string; changeRequestId: string | null }>(
+    page,
+    'POST',
+    '/entities',
+    {
+      code: entityCode,
+      conceptCode: entityCode,
+      baseVersion: '1.0.0',
+      mode: 'EXTEND',
+      message: 'e2e: remove published label field',
+      removeFields: [`${entityCode}.label`],
+    },
+  )
+  expect(applied.status).toBe('PENDING_APPROVAL')
+  expect(applied.changeKind).toBe('BREAKING')
+  expect(applied.changeRequestId).toBeTruthy()
+  return { entityCode, changeRequestId: applied.changeRequestId as string }
 }
 
 test('首页加载：侧边栏与标题可见', async ({ page }) => {
@@ -107,7 +181,7 @@ test('搜索：按唯一编码可搜到刚创建的概念', async ({ page }) => 
   await expect(results.getByRole('link', { name: code })).toBeVisible()
 })
 
-test('导出：创建数据字典导出后等待成功并显示下载链接', async ({ page }) => {
+test('导出：创建数据字典导出后按本次任务 id 定位行并显示下载链接', async ({ page }) => {
   await page.goto('/exports')
   await expect(page.getByRole('heading', { name: '导出', level: 1 })).toBeVisible()
 
@@ -115,16 +189,23 @@ test('导出：创建数据字典导出后等待成功并显示下载链接', as
   await page.getByRole('option', { name: '数据字典' }).click()
   await expect(page.getByRole('combobox', { name: '格式' })).toContainText('Excel')
 
+  const createdResponse = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && response.url().endsWith('/api/v1/exports'),
+  )
   await page.getByRole('button', { name: '创建', exact: true }).click()
+  const response = await createdResponse
+  if (!response.ok()) throw new Error(`create export -> ${response.status()} ${await response.text()}`)
+  const created = (await response.json()) as { exportId: string }
+  expect(created.exportId).toBeTruthy()
 
-  const succeeded = page.getByRole('row')
-    .filter({ hasText: '数据字典' })
-    .filter({ hasText: 'SUCCEEDED' })
-    .first()
-  await expect(succeeded).toBeVisible({ timeout: 20000 })
-  const download = succeeded.getByRole('link', { name: '下载' })
-  await expect(download).toBeVisible()
-  await expect(download).toHaveAttribute('href', /\/file$/)
+  // 只认本次创建的任务：下载 href 必须带这个 exportId，不再匹配“任意 SUCCEEDED 行”。
+  const download = page.locator(`a[href="/api/v1/exports/${created.exportId}/file"]`)
+  await expect(download).toBeVisible({ timeout: 20000 })
+  await expect(download).toHaveAttribute('aria-label', '下载')
+  const row = page.getByRole('row').filter({ has: download })
+  await expect(row).toBeVisible()
+  await expect(row).toContainText('数据字典')
+  await expect(row).toContainText('SUCCEEDED')
 })
 
 test('物化：不启用 placement 仍可创建，提交 placement=null', async ({ page }) => {
@@ -161,6 +242,84 @@ test('物化：不启用 placement 仍可创建，提交 placement=null', async 
     has: page.getByRole('columnheader', { name: 'Placement', exact: true }),
   })
   await expect(materializations.getByRole('row').filter({ hasText: targetName })).toContainText('—')
+})
+
+test('变更请求：API 准备 PENDING，页面批准后状态变为 APPROVED', async ({ page }) => {
+  const { changeRequestId } = await preparePendingChangeRequest(page)
+
+  await page.goto('/change-requests')
+  await expect(page.getByRole('heading', { name: '变更请求', level: 1 })).toBeVisible()
+
+  const row = page.getByRole('row').filter({ hasText: changeRequestId })
+  await expect(row).toBeVisible()
+  await expect(row).toContainText('PENDING')
+
+  await row.getByRole('button', { name: '批准' }).click()
+  await page.getByLabel('操作人 actor *', { exact: true }).fill('e2e-approver')
+
+  const approveResponse = page.waitForResponse((response) =>
+    response.request().method() === 'POST'
+    && response.url().includes(`/change-requests/${changeRequestId}/approve`),
+  )
+  await page.getByRole('button', { name: '确认批准' }).click()
+  const approved = await approveResponse
+  if (!approved.ok()) throw new Error(`approve -> ${approved.status()} ${await approved.text()}`)
+
+  // 列表默认过滤 PENDING，批准后该行离开当前过滤；切到 APPROVED 再断言最终状态。
+  const approvedTab = page.getByRole('tab', { name: 'APPROVED', exact: true })
+  await approvedTab.click()
+  await expect(row).toBeVisible({ timeout: 10000 })
+  await expect(row).toContainText('APPROVED')
+})
+
+test('生成：物化后选择 DDL，预览出现 CREATE TABLE 与 model@sha256', async ({ page }) => {
+  const { entityCode, targetName } = await prepareMaterializationFixture(page)
+  await apiCall(page, 'POST', `/entities/${encodeURIComponent(entityCode)}/publish`)
+  await apiCall(page, 'POST', '/materializations', {
+    entityCode,
+    entityVersion: '1.0.0',
+    applicationCode: 'e2e_app',
+    targetKind: 'TABLE',
+    targetName,
+    fieldMappings: [{ fieldCode: `${entityCode}.id`, targetField: 'id' }],
+  })
+
+  await page.goto('/generate')
+  await expect(page.getByRole('heading', { name: '生成', level: 1 })).toBeVisible()
+  await page.getByLabel('实体编码 *', { exact: true }).fill(entityCode)
+  await page.getByLabel('实体版本 *', { exact: true }).fill('1.0.0')
+  await page.getByLabel('应用编码 *', { exact: true }).fill('e2e_app')
+  await page.getByLabel('目标名称 *', { exact: true }).fill(targetName)
+
+  // 目标类型是第一个 combobox，格式是第二个；显式选择 DDL。
+  await page.getByRole('combobox').nth(1).click()
+  await page.getByRole('option', { name: 'DDL' }).click()
+  await page.getByRole('button', { name: '生成预览' }).click()
+
+  await expect(page.getByText(/model@sha256:[0-9a-f]{64}/).first()).toBeVisible({ timeout: 20000 })
+  const preview = page.locator('pre').filter({ hasText: 'CREATE TABLE' })
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText(targetName)
+})
+
+test('错误态：API 返回 500 时显示可读错误提示且页面不白屏', async ({ page }) => {
+  const errorBody = { code: 'INTERNAL_ERROR', message: '变更请求服务暂时不可用' }
+  await page.route('**/api/v1/change-requests**', (route) => route.fulfill({
+    status: 500,
+    contentType: 'application/json',
+    body: JSON.stringify(errorBody),
+  }))
+
+  await page.goto('/change-requests')
+  await expect(page.getByRole('heading', { name: '变更请求', level: 1 })).toBeVisible()
+  await expect(page.getByRole('complementary')).toBeVisible()
+
+  const alert = page.getByRole('alert')
+  await expect(alert).toBeVisible()
+  await expect(alert).toContainText('请求失败')
+  await expect(alert).toContainText('INTERNAL_ERROR')
+  await expect(alert).toContainText('变更请求服务暂时不可用')
+  await expect(alert).toContainText('HTTP 500')
 })
 
 test('运营台：可打开并显示租户列表表头', async ({ page }) => {

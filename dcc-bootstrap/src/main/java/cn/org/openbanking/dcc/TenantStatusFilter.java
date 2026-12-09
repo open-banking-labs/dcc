@@ -53,7 +53,9 @@ public final class TenantStatusFilter extends OncePerRequestFilter implements Or
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (isPublicResource(request)) {
+        // Only tenant-scoped API/MCP calls need the tenant status check. SPA routes are public
+        // (Spring Security permits them) and browser navigations carry no Authorization header.
+        if (!isTenantScoped(request)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -74,12 +76,10 @@ public final class TenantStatusFilter extends OncePerRequestFilter implements Or
         filterChain.doFilter(request, response);
     }
 
-    /** Health checks and the bundled console assets must stay reachable for every tenant. */
-    private static boolean isPublicResource(HttpServletRequest request) {
+    private static boolean isTenantScoped(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.equals("/actuator/health") || path.startsWith("/actuator/health/")
-                || path.equals("/") || path.equals("/index.html") || path.equals("/favicon.ico")
-                || path.startsWith("/assets/");
+        return path.equals("/api") || path.startsWith("/api/")
+                || path.equals("/mcp") || path.startsWith("/mcp/");
     }
 
     private void write(HttpServletResponse response, ErrorCode code, String message) throws IOException {

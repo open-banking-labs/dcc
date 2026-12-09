@@ -43,6 +43,9 @@ jobs:
       - name: Install dependencies
         working-directory: dcc-console
         run: npm ci
+      - name: Unit tests
+        working-directory: dcc-console
+        run: npm test
       - name: Build console
         working-directory: dcc-console
         run: npm run build
