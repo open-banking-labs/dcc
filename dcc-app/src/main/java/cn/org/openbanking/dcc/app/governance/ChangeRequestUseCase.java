@@ -22,11 +22,23 @@ public class ChangeRequestUseCase {
     private final ChangeRequestRepository requests;
     private final EntityRepository entities;
     private final AuditLog audit;
+    private final RuleEvaluator evaluator;
 
     public ChangeRequestUseCase(ChangeRequestRepository requests, EntityRepository entities, AuditLog audit) {
+        this(requests, entities, audit, null);
+    }
+
+    /** The evaluator is injected for approval-time rule checks; approval semantics stay unchanged. */
+    public ChangeRequestUseCase(ChangeRequestRepository requests, EntityRepository entities, AuditLog audit,
+                                RuleEvaluator evaluator) {
         this.requests = requests;
         this.entities = entities;
         this.audit = audit;
+        this.evaluator = evaluator;
+    }
+
+    RuleEvaluator evaluator() {
+        return evaluator;
     }
 
     public List<ChangeRequest> list(ChangeRequestStatus status) {

@@ -13,9 +13,10 @@ import java.util.Map;
 
 /**
  * Evaluates L5 quality rules against an entity. ERROR violations block (throw), WARN ones are returned.
- * This is the single implementation used by validate and generate.
+ * This is the single evaluation implementation; dcc-app exposes it as a Spring bean without
+ * making the domain depend on any framework.
  */
-public final class RuleEvaluator {
+public class RuleEvaluator {
 
     public List<RuleViolation> evaluate(LogicalEntity entity, List<QualityRule> rules,
                                         Map<String, DictionaryItem> dictionaries,

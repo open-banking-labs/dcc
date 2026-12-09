@@ -10,8 +10,8 @@
 | 五层领域模型（L1–L5） | 可用 | 领域测试；L4 artifact 已持久化 |
 | 快照持久化 + 引用投影 | 可用 | H2 集成测试 |
 | 用例层（search/validate/apply/map/describe） | 可用 | 用例测试 |
-| 生成器（DDL/OpenAPI/DTO/校验类） | 可用 | 25 个测试，字节级确定性 |
-| 租户级导出 | 可用 | 接口文档 MD/HTML/DOCX、字典 XLSX、表结构 SQL；异步任务 + 下载 |
+| 生成器（DDL/OpenAPI/DTO/校验类） | 可用 | 字节级确定性；方言走 SPI |
+| 租户级导出 | 可用 | 接口文档 MD/HTML/DOCX、字典 XLSX、表结构 SQL（PG/MySQL/Oracle/TiDB/OceanBase）；异步任务 + 下载 |
 | REST `/api/v1` | 可用 | 控制器测试 + 真实 HTTP 冒烟 |
 | MCP `/mcp`（8 个工具） | 可用 | 真实 MCP 握手与 tools/call |
 | 控制台（7 个页面） | 可用 | `npm run build` 通过 |

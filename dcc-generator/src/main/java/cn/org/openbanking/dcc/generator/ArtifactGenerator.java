@@ -1,10 +1,11 @@
 package cn.org.openbanking.dcc.generator;
 
 import cn.org.openbanking.dcc.domain.catalog.EnumValue;
+import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.SqlDialect;
 import cn.org.openbanking.dcc.domain.shared.Code;
-import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
-
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -18,21 +19,21 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Renders one deterministic in-memory carrier per format from a generation context. */
+@Component
 public final class ArtifactGenerator {
 
     private static final Pattern OPERATION = Pattern.compile(
             "(?i)^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\\s+(/\\S*)$");
     private static final String PACKAGE_PREFIX = "cn.org.openbanking.dcc.generated.";
+    public static final String DEFAULT_DIALECT_CODE = "POSTGRESQL";
 
     private final TemplateRenderer templates;
     private final SqlDialect dialect;
 
-    public ArtifactGenerator() {
-        this(new TemplateRenderer());
-    }
-
-    public ArtifactGenerator(TemplateRenderer templates) {
-        this(templates, new PostgreSqlDialect());
+    /** Production wiring: the default dialect comes from the registry, not a hardcoded class. */
+    @Autowired
+    public ArtifactGenerator(TemplateRenderer templates, DialectRegistry dialects) {
+        this(templates, dialects.require(DEFAULT_DIALECT_CODE));
     }
 
     public ArtifactGenerator(TemplateRenderer templates, SqlDialect dialect) {

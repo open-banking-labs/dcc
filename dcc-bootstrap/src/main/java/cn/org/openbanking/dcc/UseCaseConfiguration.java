@@ -2,11 +2,10 @@ package cn.org.openbanking.dcc;
 
 import cn.org.openbanking.dcc.app.GeneratorPort;
 import cn.org.openbanking.dcc.app.IdGenerator;
-import cn.org.openbanking.dcc.app.SystemIdGenerator;
 import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
-import cn.org.openbanking.dcc.app.export.ExportRenderer;
+import cn.org.openbanking.dcc.app.export.ExportHandler;
+import cn.org.openbanking.dcc.app.export.ExportHandlerRegistry;
 import cn.org.openbanking.dcc.app.export.ExportUseCase;
-import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.drift.DatabaseDriftUseCase;
@@ -15,11 +14,12 @@ import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.governance.ChangeRequestUseCase;
 import cn.org.openbanking.dcc.app.governance.QualityRuleUseCase;
+import cn.org.openbanking.dcc.app.governance.RuleEvaluator;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
+import cn.org.openbanking.dcc.app.materialize.MaterializationHasher;
 import cn.org.openbanking.dcc.app.platform.PlatformUseCase;
-import cn.org.openbanking.dcc.app.platform.FakePaymentGateway;
 import cn.org.openbanking.dcc.app.platform.PaymentGateway;
 import cn.org.openbanking.dcc.app.publish.PublishUseCase;
 import cn.org.openbanking.dcc.app.search.SearchUseCase;
@@ -37,6 +37,7 @@ import cn.org.openbanking.dcc.domain.governance.AuditLog;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
 import cn.org.openbanking.dcc.domain.governance.QualityRuleRepository;
 import cn.org.openbanking.dcc.domain.model.ChangeRequestStore;
+import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.domain.platform.PlatformStore;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
@@ -48,12 +49,18 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
 /** Assembles the use cases once; REST and MCP inject the very same bean instances. */
 @Configuration(proxyBeanMethods = false)
 public class UseCaseConfiguration {
+
+    @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
+    }
 
     @Bean
     public SearchUseCase searchUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
@@ -76,22 +83,23 @@ public class UseCaseConfiguration {
 
     @Bean
     public ValidateUseCase validateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                           EntityRepository entities, QualityRuleRepository rules) {
-        return new ValidateUseCase(concepts, dictionaries, entities, rules);
+                                           EntityRepository entities, QualityRuleRepository rules,
+                                           RuleEvaluator evaluator) {
+        return new ValidateUseCase(concepts, dictionaries, entities, rules, evaluator);
     }
 
     @Bean
     public ApplyUseCase applyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
                                      EntityRepository entities, ChangeRequestStore changeRequests,
-                                     EntityQuota quota) {
-        return new ApplyUseCase(concepts, dictionaries, entities, changeRequests, quota);
+                                     EntityQuota quota, IdGenerator ids, Clock clock) {
+        return new ApplyUseCase(concepts, dictionaries, entities, changeRequests, quota, ids, clock);
     }
 
     @Bean
     public MapUseCase mapUseCase(EntityRepository entities, DictionaryRepository dictionaries,
                                  MaterializationStore materializations, ArtifactStore artifacts,
-                                 TenantProvider tenants) {
-        return new MapUseCase(entities, dictionaries, materializations, artifacts, tenants);
+                                 TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes) {
+        return new MapUseCase(entities, dictionaries, materializations, artifacts, tenants, ids, hashes);
     }
 
     @Bean
@@ -101,8 +109,8 @@ public class UseCaseConfiguration {
 
     @Bean
     public DriftUseCase driftUseCase(EntityRepository entities, MaterializationStore materializations,
-                                     ArtifactStore artifacts) {
-        return new DriftUseCase(entities, materializations, artifacts);
+                                     ArtifactStore artifacts, MaterializationHasher hashes) {
+        return new DriftUseCase(entities, materializations, artifacts, hashes);
     }
 
     @Bean
@@ -116,13 +124,8 @@ public class UseCaseConfiguration {
     @Bean
     public GenerateUseCase generateUseCase(EntityRepository entities, DictionaryRepository dictionaries,
                                            MaterializationStore materializations, GeneratorPort generator,
-                                           QualityRuleRepository rules) {
-        return new GenerateUseCase(entities, dictionaries, materializations, generator, rules);
-    }
-
-    @Bean
-    public PaymentGateway paymentGateway() {
-        return new FakePaymentGateway();
+                                           QualityRuleRepository rules, RuleEvaluator evaluator) {
+        return new GenerateUseCase(entities, dictionaries, materializations, generator, rules, evaluator);
     }
 
     @Bean
@@ -143,8 +146,8 @@ public class UseCaseConfiguration {
 
     @Bean
     public ChangeRequestUseCase changeRequestUseCase(ChangeRequestRepository requests, EntityRepository entities,
-                                                     AuditLog audit) {
-        return new ChangeRequestUseCase(requests, entities, audit);
+                                                     AuditLog audit, RuleEvaluator evaluator) {
+        return new ChangeRequestUseCase(requests, entities, audit, evaluator);
     }
 
     @Bean
@@ -153,7 +156,10 @@ public class UseCaseConfiguration {
         return new ImpactUseCase(concepts, dictionaries, entities, references);
     }
 
-    /** Background exports must see the same tenant as the request that created them. */
+    /**
+     * The executor itself is a bean (not built inside a use case factory) so that REST and MCP share
+     * exactly one background pool and its tenant-propagating decorator.
+     */
     @Bean
     public TaskExecutor exportTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
@@ -182,13 +188,19 @@ public class UseCaseConfiguration {
         return new DialectRegistry(dialects);
     }
 
+    /** One registry built from every @Component ExportHandler; duplicates fail at startup. */
     @Bean
-    public ExportUseCase exportUseCase(ExportJobStore jobs, ExportRenderer renderer, ExportFileStore files,
+    public ExportHandlerRegistry exportHandlerRegistry(List<ExportHandler> handlers) {
+        return new ExportHandlerRegistry(handlers);
+    }
+
+    @Bean
+    public ExportUseCase exportUseCase(ExportJobStore jobs, ExportHandlerRegistry handlers, ExportFileStore files,
                                        MaterializationStore materializations, DictionaryRepository dictionaries,
-                                       EntityRepository entities, TenantProvider tenants,
-                                       TaskExecutor exportTaskExecutor, DialectRegistry dialects) {
-        IdGenerator ids = new SystemIdGenerator();
-        return new ExportUseCase(jobs, renderer, files, materializations, dictionaries, entities, ids, tenants,
-                exportTaskExecutor, dialects);
+                                       EntityRepository entities, ReferenceCounter references,
+                                       ConceptRepository concepts, TenantProvider tenants,
+                                       TaskExecutor exportTaskExecutor, DialectRegistry dialects, IdGenerator ids) {
+        return new ExportUseCase(jobs, handlers, files, materializations, dictionaries, entities, references,
+                concepts, ids, tenants, exportTaskExecutor, dialects);
     }
 }

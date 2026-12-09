@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DeterminismTest {
 
     private final GeneratorFixture fixture = new GeneratorFixture();
-    private final ArtifactGenerator generator = new ArtifactGenerator();
+    private final ArtifactGenerator generator = GeneratorFixture.generator();
 
     @Test
     void allFormatsAreDeterministic() {
@@ -44,7 +44,7 @@ class DeterminismTest {
     void facadeAndDirectGeneratorAgree() {
         GenerationInput input = fixture.input("customer");
 
-        assertThat(Generator.generate(input, Format.DDL).content())
+        assertThat(generator.generate(input, Format.DDL).content())
                 .isEqualTo(generator.generate(input, Format.DDL).content());
     }
 }

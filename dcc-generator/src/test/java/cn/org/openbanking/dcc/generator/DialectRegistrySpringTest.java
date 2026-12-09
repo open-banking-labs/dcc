@@ -24,7 +24,7 @@ class DialectRegistrySpringTest {
             assertThat(registry.all()).extracting(SqlDialect::code).containsExactly("FAKE");
 
             SqlDialect fake = registry.require("fake");
-            String ddl = new ArtifactGenerator().generateDdl(fixture.input("customer"), fake).content();
+            String ddl = GeneratorFixture.generator().generateDdl(fixture.input("customer"), fake).content();
             assertThat(ddl).contains("CREATE TABLE [crm].[customer] (")
                     .contains("  [id] fake_uuid NOT NULL,", "  [mobile] fake_string NOT NULL,")
                     .contains(") ENGINE=FAKE;");

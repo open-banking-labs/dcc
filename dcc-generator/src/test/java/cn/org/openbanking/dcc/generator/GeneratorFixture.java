@@ -2,6 +2,7 @@ package cn.org.openbanking.dcc.generator;
 
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.EnumValue;
+import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
@@ -16,6 +17,7 @@ import cn.org.openbanking.dcc.domain.shared.DataType;
 import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
 import cn.org.openbanking.dcc.domain.shared.Sensitivity;
+import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,6 +85,12 @@ final class GeneratorFixture {
                 false, Sensitivity.PUBLIC, null, references);
         entity = LogicalEntity.create(UUID.fromString("00000000-0000-0000-0000-000000000001"), ENTITY, "客户实体",
                 ENTITY, null, SemVer.parse("1.2.0"), null, List.of(id, mobile, amount, label), references).publish();
+    }
+
+    /** Test-local default dialect; production gets it from the DialectRegistry bean. */
+    static ArtifactGenerator generator() {
+        return new ArtifactGenerator(new TemplateRenderer(),
+                new DialectRegistry(List.of(new PostgreSqlDialect())));
     }
 
     GenerationInput input(String targetName) {

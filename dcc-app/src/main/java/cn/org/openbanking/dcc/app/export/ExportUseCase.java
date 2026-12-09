@@ -1,8 +1,12 @@
 package cn.org.openbanking.dcc.app.export;
 
 import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.domain.catalog.Concept;
+import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
+import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
+import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
 import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFileStore;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
@@ -13,8 +17,11 @@ import cn.org.openbanking.dcc.domain.export.ExportStatus;
 import cn.org.openbanking.dcc.domain.export.ExportType;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
+import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
+import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.model.LogicalField;
+import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.ConflictException;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
 import cn.org.openbanking.dcc.domain.shared.TenantId;
@@ -26,15 +33,17 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** One use case shared by REST: capability catalog, async job lifecycle and local file lookup. */
+/** One use case shared by REST and MCP: catalog, async job lifecycle and local file lookup. */
 public class ExportUseCase {
 
     public record Command(String type, String format, String templateCode, String applicationCode,
@@ -68,26 +77,30 @@ public class ExportUseCase {
     }
 
     private final ExportJobStore jobs;
-    private final ExportRenderer renderer;
+    private final ExportHandlerRegistry handlers;
     private final ExportFileStore files;
     private final MaterializationStore materializations;
     private final DictionaryRepository dictionaries;
     private final EntityRepository entities;
+    private final ReferenceCounter references;
+    private final ConceptRepository concepts;
     private final IdGenerator ids;
     private final TenantProvider tenants;
     private final TaskExecutor executor;
     private final DialectRegistry dialects;
 
-    public ExportUseCase(ExportJobStore jobs, ExportRenderer renderer, ExportFileStore files,
+    public ExportUseCase(ExportJobStore jobs, ExportHandlerRegistry handlers, ExportFileStore files,
                          MaterializationStore materializations, DictionaryRepository dictionaries,
-                         EntityRepository entities, IdGenerator ids, TenantProvider tenants,
-                         TaskExecutor executor, DialectRegistry dialects) {
+                         EntityRepository entities, ReferenceCounter references, ConceptRepository concepts,
+                         IdGenerator ids, TenantProvider tenants, TaskExecutor executor, DialectRegistry dialects) {
         this.jobs = jobs;
-        this.renderer = renderer;
+        this.handlers = handlers;
         this.files = files;
         this.materializations = materializations;
         this.dictionaries = dictionaries;
         this.entities = entities;
+        this.references = references;
+        this.concepts = concepts;
         this.ids = ids;
         this.tenants = tenants;
         this.executor = executor;
@@ -134,15 +147,16 @@ public class ExportUseCase {
         int apiCount = (int) selected.stream().filter(row -> row.targetKind().name().equals("API")).count();
 
         return new Catalog(
-                java.util.Arrays.stream(ExportType.values())
-                        .map(type -> new Catalog.TypeView(type, type.formats(), dialectViews(type),
-                                type.templateCode()))
+                handlers.types().stream()
+                        .map(type -> new Catalog.TypeView(type, handlers.formats(type), dialectViews(type),
+                                handlers.templateCode(type)))
                         .toList(),
-                java.util.Arrays.stream(ExportFormat.values())
+                handlers.formats().stream()
                         .map(format -> new Catalog.FormatView(format, format.extension(), format.mediaType()))
                         .toList(),
-                java.util.Arrays.stream(ExportType.values())
-                        .map(type -> new Catalog.TemplateView(type.templateCode(), type, type.formats()))
+                handlers.types().stream()
+                        .map(type -> new Catalog.TemplateView(handlers.templateCode(type), type,
+                                handlers.formats(type)))
                         .toList(),
                 applicationViews,
                 new Catalog.Counts(dictionaryCount, entityCodes.size(), apiCount));
@@ -152,9 +166,7 @@ public class ExportUseCase {
     public ExportJob create(Command command) {
         ExportType type = parse(ExportType.class, command.type(), "type");
         ExportFormat format = parse(ExportFormat.class, command.format(), "format");
-        if (!type.formats().contains(format)) {
-            throw new ValidationFailedException("format " + format + " is not supported for " + type, "format");
-        }
+        ExportHandler handler = handlers.require(type, format);
         String dialectCode = ExportJob.DEFAULT_DIALECT;
         if (type == ExportType.DDL) {
             String requested = command.dialect() == null || command.dialect().isBlank()
@@ -162,7 +174,7 @@ public class ExportUseCase {
             dialectCode = dialects.require(requested).code();
         }
         if (command.templateCode() != null && !command.templateCode().isBlank()
-                && !command.templateCode().equals(type.templateCode())) {
+                && !command.templateCode().equals(handler.type().templateCode())) {
             throw new ValidationFailedException("templateCode is invalid for " + type, "templateCode");
         }
         ExportScope scope = ExportScope.of(command.applicationCode(), command.codes());
@@ -210,17 +222,114 @@ public class ExportUseCase {
             return;
         }
         try {
-            RenderedExport rendered = switch (job.type()) {
-                case API_DOC -> renderer.renderApiDoc(job.scope(), job.format());
-                case DICTIONARY -> renderer.renderDictionary(job.scope());
-                case DDL -> renderer.renderDdl(job.scope(), job.dialectCode());
-            };
+            ExportHandler handler = handlers.require(job.type(), job.format());
+            RenderedExport rendered = handler.render(buildSource(job.scope(), job.type()), job.dialectCode());
             String fileName = job.id() + "-" + rendered.fileName();
             files.save(fileName, rendered.bytes());
             jobs.save(running.succeed(fileName));
         } catch (RuntimeException error) {
             jobs.save(running.fail(message(error)));
         }
+    }
+
+    /** Builds only the snapshot slots the requested export type needs; unused slots stay empty. */
+    private ExportSource buildSource(ExportScope scope, ExportType type) {
+        List<String> applications = materializations.findAll().stream()
+                .map(row -> row.applicationCode().value()).distinct().sorted().toList();
+        List<ExportSource.ApiArtifact> apis = List.of();
+        List<ExportSource.TableArtifact> tables = List.of();
+        List<ExportSource.DictionaryRow> rows = List.of();
+        List<ExportSource.EntityView> entityViews = List.of();
+        Map<String, ExportSource.EntityView> views = new LinkedHashMap<>();
+        if (type == ExportType.API_DOC) {
+            apis = carriers(scope, TargetKind.API).stream().map(carrier -> {
+                LogicalEntity entity = entity(carrier);
+                views.putIfAbsent(entity.code().value() + "@" + entity.version(),
+                        new ExportSource.EntityView(entity, dictionaries(entity)));
+                return new ExportSource.ApiArtifact(carrier, entity, dictionaries(entity));
+            }).toList();
+        } else if (type == ExportType.DDL) {
+            tables = carriers(scope, TargetKind.TABLE).stream().map(carrier -> {
+                LogicalEntity entity = entity(carrier);
+                views.putIfAbsent(entity.code().value() + "@" + entity.version(),
+                        new ExportSource.EntityView(entity, dictionaries(entity)));
+                return new ExportSource.TableArtifact(carrier, entity, dictionaries(entity));
+            }).toList();
+        } else if (type == ExportType.DICTIONARY) {
+            rows = dictionaryRows(scope);
+        }
+        entityViews = List.copyOf(views.values());
+        return new ExportSource(scope, applications, rows, entityViews, apis, tables);
+    }
+
+    private List<Materialization> carriers(ExportScope scope, TargetKind kind) {
+        return materializations.findAll().stream()
+                .filter(carrier -> carrier.targetKind() == kind)
+                .filter(carrier -> scope.matchesApplication(carrier.applicationCode().value()))
+                .filter(carrier -> scope.codes().isEmpty()
+                        || scope.matchesCode(carrier.targetName())
+                        || scope.matchesCode(carrier.entityCode().value()))
+                .sorted(Comparator.comparing((Materialization carrier) -> carrier.applicationCode().value())
+                        .thenComparing(Materialization::targetName))
+                .toList();
+    }
+
+    private LogicalEntity entity(Materialization carrier) {
+        return entities.find(carrier.entityCode(), carrier.entityVersion())
+                .orElseThrow(() -> new NotFoundException("Entity version not found: "
+                        + carrier.entityCode().value() + "@" + carrier.entityVersion()));
+    }
+
+    private List<DictionaryItem> dictionaries(LogicalEntity entity) {
+        List<DictionaryItem> items = new ArrayList<>();
+        for (LogicalField field : entity.fields()) {
+            if (field.dictionaryCode() != null) {
+                dictionaries.findByCode(field.dictionaryCode()).ifPresent(items::add);
+            }
+        }
+        return items;
+    }
+
+    private List<ExportSource.DictionaryRow> dictionaryRows(ExportScope scope) {
+        List<DictionaryItem> items = dictionaries.search("", Integer.MAX_VALUE);
+        if (!scope.codes().isEmpty()) {
+            items = items.stream().filter(item -> scope.matchesCode(item.code().value())).toList();
+        }
+        if (scope.applicationCode() != null) {
+            Set<String> allowed = dictionaryCodesOf(scope.applicationCode());
+            items = items.stream().filter(item -> allowed.contains(item.code().value())).toList();
+        }
+        return items.stream()
+                .map(item -> new ExportSource.DictionaryRow(group(item.code()), item,
+                        references.countFrom(ReferenceKind.ENTITY, item.code())))
+                .sorted(Comparator.comparing(row -> row.item().code().value()))
+                .toList();
+    }
+
+    private Set<String> dictionaryCodesOf(String applicationCode) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (Materialization carrier : materializations.findAll()) {
+            if (!carrier.applicationCode().value().equals(applicationCode)) {
+                continue;
+            }
+            entity(carrier).fields().stream()
+                    .map(LogicalField::dictionaryCode)
+                    .filter(code -> code != null)
+                    .forEach(code -> codes.add(code.value()));
+        }
+        return codes;
+    }
+
+    private String group(Code dictionaryCode) {
+        return entities.search("", Integer.MAX_VALUE).stream()
+                .filter(entity -> entity.fields().stream()
+                        .anyMatch(field -> dictionaryCode.equals(field.dictionaryCode())))
+                .findFirst()
+                .map(entity -> concepts.findByCode(entity.conceptCode())
+                        .map(Concept::domainCode)
+                        .filter(domain -> domain != null && !domain.isBlank())
+                        .orElse(entity.conceptCode().value()))
+                .orElse("未分组");
     }
 
     private List<Catalog.DialectView> dialectViews(ExportType type) {

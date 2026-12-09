@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DdlGenerationTest {
 
     private final GeneratorFixture fixture = new GeneratorFixture();
-    private final ArtifactGenerator generator = new ArtifactGenerator();
+    private final ArtifactGenerator generator = GeneratorFixture.generator();
 
     @Test
     void createsQualifiedTableWithModelHeader() {

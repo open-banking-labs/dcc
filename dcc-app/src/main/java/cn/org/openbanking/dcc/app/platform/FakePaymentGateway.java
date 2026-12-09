@@ -1,10 +1,12 @@
 package cn.org.openbanking.dcc.app.platform;
 
 import cn.org.openbanking.dcc.domain.platform.Invoice;
+import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
 /** Default offline gateway: positive amounts succeed, non-positive amounts are rejected. */
+@Component
 public class FakePaymentGateway implements PaymentGateway {
 
     @Override

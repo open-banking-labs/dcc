@@ -1,7 +1,6 @@
 package cn.org.openbanking.dcc.app.materialize;
 
 import cn.org.openbanking.dcc.app.IdGenerator;
-import cn.org.openbanking.dcc.app.SystemIdGenerator;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
@@ -22,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /** Loads a frozen entity version plus its dictionary constraints, then saves an L3 projection. */
 public class MapUseCase {
@@ -50,21 +50,28 @@ public class MapUseCase {
     private final ArtifactStore artifacts;
     private final TenantProvider tenants;
     private final IdGenerator ids;
-    private final MaterializationHash hashes = new MaterializationHash();
+    private final MaterializationHasher hashes;
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants) {
-        this(entities, dictionaries, store, artifacts, tenants, new SystemIdGenerator());
+        this(entities, dictionaries, store, artifacts, tenants, () -> UUID.randomUUID(),
+                MaterializationHasher.DEFAULT);
     }
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids) {
+        this(entities, dictionaries, store, artifacts, tenants, ids, MaterializationHasher.DEFAULT);
+    }
+
+    public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
+                      ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes) {
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.store = store;
         this.artifacts = artifacts;
         this.tenants = tenants;
         this.ids = ids;
+        this.hashes = hashes;
     }
 
     @Transactional

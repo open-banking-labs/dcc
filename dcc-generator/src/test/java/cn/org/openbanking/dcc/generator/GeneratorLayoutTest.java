@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GeneratorLayoutTest {
 
     private final GeneratorFixture fixture = new GeneratorFixture();
-    private final ArtifactGenerator generator = new ArtifactGenerator();
+    private final ArtifactGenerator generator = GeneratorFixture.generator();
 
     @Test
     void generatorDoesNotDependOnLowerAdaptersOrInfrastructure() throws IOException {

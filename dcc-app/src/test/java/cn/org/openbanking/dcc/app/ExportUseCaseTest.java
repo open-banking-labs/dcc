@@ -1,6 +1,8 @@
 package cn.org.openbanking.dcc.app;
 
-import cn.org.openbanking.dcc.app.export.ExportRenderer;
+import cn.org.openbanking.dcc.app.export.ExportHandler;
+import cn.org.openbanking.dcc.app.export.ExportHandlerRegistry;
+import cn.org.openbanking.dcc.app.export.ExportSource;
 import cn.org.openbanking.dcc.app.export.ExportUseCase;
 import cn.org.openbanking.dcc.app.export.RenderedExport;
 import cn.org.openbanking.dcc.app.support.AppFixture;
@@ -218,23 +220,12 @@ class ExportUseCaseTest {
     private ExportUseCase useCase(TaskExecutor executor, Function<ExportScope, RenderedExport> beforeRender) {
         fixture.materializations.save(materialization("api", TargetKind.API, "POST /customers"));
         fixture.materializations.save(materialization("table", TargetKind.TABLE, "crm.customer"));
-        ExportRenderer renderer = new ExportRenderer() {
-            @Override
-            public RenderedExport renderApiDoc(ExportScope scope, ExportFormat format) {
-                return beforeRender.apply(scope);
-            }
-
-            @Override
-            public RenderedExport renderDictionary(ExportScope scope) {
-                return beforeRender.apply(scope);
-            }
-
-            @Override
-            public RenderedExport renderDdl(ExportScope scope, String dialectCode) {
-                lastDialect.set(dialectCode);
-                return beforeRender.apply(scope);
-            }
-        };
+        ExportHandlerRegistry registry = new ExportHandlerRegistry(List.of(
+                handler(ExportType.API_DOC, ExportFormat.MARKDOWN, beforeRender, null),
+                handler(ExportType.API_DOC, ExportFormat.HTML, beforeRender, null),
+                handler(ExportType.API_DOC, ExportFormat.DOCX, beforeRender, null),
+                handler(ExportType.DICTIONARY, ExportFormat.XLSX, beforeRender, null),
+                handler(ExportType.DDL, ExportFormat.SQL, beforeRender, lastDialect)));
         ExportFileStore files = new ExportFileStore() {
             @Override
             public String save(String fileName, byte[] content) {
@@ -254,8 +245,33 @@ class ExportUseCaseTest {
                 return tempDir.resolve(fileName);
             }
         };
-        return new ExportUseCase(jobs, renderer, files, fixture.materializations, fixture.dictionaries,
-                fixture.entities, () -> UUID.randomUUID(), current::get, executor, registry());
+        return new ExportUseCase(jobs, registry, files, fixture.materializations, fixture.dictionaries,
+                fixture.entities, fixture.counts, fixture.concepts, () -> UUID.randomUUID(), current::get,
+                executor, registry());
+    }
+
+    private static ExportHandler handler(ExportType type, ExportFormat format,
+                                         Function<ExportScope, RenderedExport> beforeRender,
+                                         AtomicReference<String> dialectSink) {
+        return new ExportHandler() {
+            @Override
+            public ExportType type() {
+                return type;
+            }
+
+            @Override
+            public ExportFormat format() {
+                return format;
+            }
+
+            @Override
+            public RenderedExport render(ExportSource source, String dialectCode) {
+                if (dialectSink != null) {
+                    dialectSink.set(dialectCode);
+                }
+                return beforeRender.apply(source.scope());
+            }
+        };
     }
 
     private static DialectRegistry registry() {

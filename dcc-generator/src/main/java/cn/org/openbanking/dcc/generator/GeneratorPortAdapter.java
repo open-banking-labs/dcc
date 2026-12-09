@@ -14,11 +14,17 @@ import java.util.List;
 @Component
 public class GeneratorPortAdapter implements GeneratorPort {
 
+    private final ArtifactGenerator generator;
+
+    public GeneratorPortAdapter(ArtifactGenerator generator) {
+        this.generator = generator;
+    }
+
     @Override
     public List<GeneratedArtifact> generate(LogicalEntity entity, Materialization materialization,
                                             List<DictionaryItem> dictionaries, TargetFormat format) {
         GenerationInput input = new GenerationInput(entity, materialization, dictionaries);
-        GeneratedFile file = Generator.generate(input, Format.valueOf(format.name()));
+        GeneratedFile file = generator.generate(input, Format.valueOf(format.name()));
         return List.of(new GeneratedArtifact(file.name(), file.mediaType(), file.content(), file.sha256()));
     }
 }

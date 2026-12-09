@@ -9,7 +9,7 @@ import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.governance.QualityRuleRepository;
-import cn.org.openbanking.dcc.domain.governance.RuleEvaluator;
+import cn.org.openbanking.dcc.app.governance.RuleEvaluator;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
@@ -38,17 +38,24 @@ public class GenerateUseCase {
     private final MaterializationStore materializations;
     private final GeneratorPort generator;
     private final QualityRuleRepository rules;
-    private final RuleEvaluator evaluator = new RuleEvaluator();
+    private final RuleEvaluator evaluator;
 
     public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
                            MaterializationStore materializations, GeneratorPort generator) {
-        this(entities, dictionaries, materializations, generator, null);
+        this(entities, dictionaries, materializations, generator, null, null);
     }
 
     public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
                            MaterializationStore materializations, GeneratorPort generator,
                            QualityRuleRepository rules) {
+        this(entities, dictionaries, materializations, generator, rules, null);
+    }
+
+    public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
+                           MaterializationStore materializations, GeneratorPort generator,
+                           QualityRuleRepository rules, RuleEvaluator evaluator) {
         this.rules = rules;
+        this.evaluator = evaluator;
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.materializations = materializations;
@@ -87,7 +94,7 @@ public class GenerateUseCase {
     }
 
     private void evaluate(LogicalEntity entity, Materialization materialization, List<DictionaryItem> items) {
-        if (rules == null) {
+        if (rules == null || evaluator == null) {
             return;
         }
         java.util.Map<String, DictionaryItem> upstream = new java.util.LinkedHashMap<>();

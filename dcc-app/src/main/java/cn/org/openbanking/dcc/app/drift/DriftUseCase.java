@@ -1,9 +1,9 @@
 package cn.org.openbanking.dcc.app.drift;
 
+import cn.org.openbanking.dcc.app.materialize.MaterializationHasher;
 import cn.org.openbanking.dcc.domain.artifact.Artifact;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
-import cn.org.openbanking.dcc.domain.materialize.MaterializationHash;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.shared.Code;
@@ -33,12 +33,18 @@ public class DriftUseCase {
     private final EntityRepository entities;
     private final MaterializationStore materializations;
     private final ArtifactStore artifacts;
-    private final MaterializationHash hashes = new MaterializationHash();
+    private final MaterializationHasher hashes;
 
     public DriftUseCase(EntityRepository entities, MaterializationStore materializations, ArtifactStore artifacts) {
+        this(entities, materializations, artifacts, MaterializationHasher.DEFAULT);
+    }
+
+    public DriftUseCase(EntityRepository entities, MaterializationStore materializations, ArtifactStore artifacts,
+                        MaterializationHasher hashes) {
         this.entities = entities;
         this.materializations = materializations;
         this.artifacts = artifacts;
+        this.hashes = hashes;
     }
 
     @Transactional(readOnly = true)

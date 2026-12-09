@@ -11,7 +11,7 @@ public final class MaterializationHash {
     }
 
     /** Rebuilds the L4 identity from the L3 projection itself. */
-    public Fingerprint of(Materialization materialization) {
+    public static Fingerprint of(Materialization materialization) {
         Objects.requireNonNull(materialization, "materialization");
         String ref = materialization.applicationCode().value() + "." + materialization.targetName();
         String canonical = materialization.id() + "|" + ref + "|"

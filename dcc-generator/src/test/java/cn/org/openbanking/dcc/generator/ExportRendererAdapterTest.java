@@ -1,31 +1,22 @@
 package cn.org.openbanking.dcc.generator;
 
-import cn.org.openbanking.dcc.app.export.ExportRenderer;
+import cn.org.openbanking.dcc.app.export.ExportHandler;
+import cn.org.openbanking.dcc.app.export.ExportHandlerRegistry;
+import cn.org.openbanking.dcc.app.export.ExportSource;
 import cn.org.openbanking.dcc.app.export.RenderedExport;
-import cn.org.openbanking.dcc.domain.catalog.Concept;
-import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
-import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
-import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
-import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
 import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
 import cn.org.openbanking.dcc.domain.export.ExportScope;
-import cn.org.openbanking.dcc.domain.export.ExportType;
+import cn.org.openbanking.dcc.domain.export.SqlDialect;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
-import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
-import cn.org.openbanking.dcc.domain.model.EntityRepository;
-import cn.org.openbanking.dcc.domain.shared.Code;
-import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
-import cn.org.openbanking.dcc.domain.shared.Sensitivity;
 import cn.org.openbanking.dcc.generator.dialect.MySqlDialect;
+import cn.org.openbanking.dcc.generator.dialect.OceanBaseDialect;
 import cn.org.openbanking.dcc.generator.dialect.OracleDialect;
 import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
 import cn.org.openbanking.dcc.generator.dialect.TiDbDialect;
-import cn.org.openbanking.dcc.generator.dialect.OceanBaseDialect;
-import java.util.List;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,55 +24,37 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /** All five export formats rendered from one published entity plus API and TABLE mappings. */
 class ExportRendererAdapterTest {
 
     private final GeneratorFixture fixture = new GeneratorFixture();
-    private final MaterializationStore materializations = mock(MaterializationStore.class);
-    private final EntityRepository entities = mock(EntityRepository.class);
-    private final DictionaryRepository dictionaries = mock(DictionaryRepository.class);
-    private final ConceptRepository concepts = mock(ConceptRepository.class);
-    private final ReferenceCounter references = mock(ReferenceCounter.class);
-    private ExportRenderer renderer;
+    private final Materialization table = fixture.materialization("crm.customer");
+    private final Materialization api = Materialization.restore(
+            UUID.fromString("00000000-0000-0000-0000-000000000003"), GeneratorFixture.ENTITY,
+            SemVer.parse("1.2.0"), GeneratorFixture.APPLICATION, TargetKind.API, "POST /customers",
+            table.fieldMappings(), List.of());
+    private ExportHandlerRegistry handlers;
 
     @BeforeEach
     void setUp() {
-        Materialization table = fixture.materialization("crm.customer");
-        Materialization api = Materialization.restore(UUID.fromString("00000000-0000-0000-0000-000000000003"),
-                GeneratorFixture.ENTITY, SemVer.parse("1.2.0"), GeneratorFixture.APPLICATION, TargetKind.API,
-                "POST /customers", table.fieldMappings(), List.of());
-        when(materializations.findAll()).thenReturn(List.of(api, table));
-        when(entities.find(eq(GeneratorFixture.ENTITY), any(SemVer.class)))
-                .thenReturn(Optional.of(fixture.entity));
-        when(dictionaries.findByCode(any(Code.class))).thenAnswer(invocation ->
-                Optional.ofNullable(fixture.dictionaries.get(invocation.getArgument(0))));
-        when(dictionaries.search(anyString(), anyInt()))
-                .thenReturn(List.copyOf(fixture.dictionaries.values()));
-        when(entities.search(anyString(), anyInt())).thenReturn(List.of(fixture.entity));
-        Concept concept = Concept.restore(UUID.fromString("00000000-0000-0000-0000-000000000004"),
-                GeneratorFixture.ENTITY, "客户", "银行客户", List.of(), "retail", "owner",
-                Sensitivity.INTERNAL, LifecycleStatus.ACTIVE);
-        when(concepts.findByCode(GeneratorFixture.ENTITY)).thenReturn(Optional.of(concept));
-        when(references.countFrom(eq(ReferenceKind.ENTITY), any(Code.class))).thenReturn(2);
         DialectRegistry dialects = new DialectRegistry(List.of(new PostgreSqlDialect(), new MySqlDialect(),
                 new OracleDialect(), new TiDbDialect(), new OceanBaseDialect()));
-        renderer = new ExportRendererAdapter(materializations, entities, dictionaries, concepts, references, dialects);
+        List<ExportHandler> builtIn = List.of(
+                new ApiDocMarkdownHandler(), new ApiDocHtmlHandler(), new ApiDocDocxHandler(),
+                new DictionaryXlsxHandler(), new DdlSqlHandler(dialects, GeneratorFixture.generator()));
+        handlers = new ExportHandlerRegistry(builtIn);
     }
 
     @Test
     void markdownContainsTitleScopeOperationsAndFieldConstraints() {
-        RenderedExport file = renderer.renderApiDoc(ExportScope.tenant(), ExportFormat.MARKDOWN);
+        RenderedExport file = apiDoc(ExportScope.tenant(), ExportFormat.MARKDOWN);
         String markdown = text(file);
 
         assertThat(file.fileName()).isEqualTo("api-doc.md");
@@ -91,7 +64,7 @@ class ExportRendererAdapterTest {
 
     @Test
     void htmlUsesCommonmarkConversionOfTheSameMarkdown() {
-        String html = text(renderer.renderApiDoc(ExportScope.tenant(), ExportFormat.HTML));
+        String html = text(apiDoc(ExportScope.tenant(), ExportFormat.HTML));
 
         assertThat(html).startsWith("<!doctype html>");
         assertThat(html).contains("<h1>API 文档</h1>", "<table>", "<th>字段</th>", "POST /customers");
@@ -100,14 +73,14 @@ class ExportRendererAdapterTest {
 
     @Test
     void docxHasOfficeMagicAndOneTablePerApi() throws Exception {
-        RenderedExport file = renderer.renderApiDoc(ExportScope.tenant(), ExportFormat.DOCX);
+        RenderedExport file = apiDoc(ExportScope.tenant(), ExportFormat.DOCX);
 
         assertThat(file.bytes()).hasSizeGreaterThan(100);
         assertThat(file.bytes()[0]).isEqualTo((byte) 'P');
         assertThat(file.bytes()[1]).isEqualTo((byte) 'K');
         try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(file.bytes()))) {
             assertThat(document.getParagraphs().stream().map(paragraph -> paragraph.getText()).toList())
-                    .anySatisfy(text -> assertThat(text).contains("API 文档"));
+                    .anySatisfy(value -> assertThat(value).contains("API 文档"));
             assertThat(document.getTables()).hasSize(1);
             assertThat(document.getTables().get(0).getText()).contains("mobile", "是");
         }
@@ -115,7 +88,8 @@ class ExportRendererAdapterTest {
 
     @Test
     void dictionaryXlsxContainsAllThirteenColumnsAndReferenceCount() throws Exception {
-        RenderedExport file = renderer.renderDictionary(ExportScope.tenant());
+        RenderedExport file = handlers.require(cn.org.openbanking.dcc.domain.export.ExportType.DICTIONARY,
+                ExportFormat.XLSX).render(source(ExportScope.tenant()), null);
 
         assertThat(file.fileName()).isEqualTo("dictionary.xlsx");
         assertThat(file.bytes()[0]).isEqualTo((byte) 'P');
@@ -139,7 +113,7 @@ class ExportRendererAdapterTest {
 
     @Test
     void ddlMergesTableCarriersWithScopeAndModelHeader() {
-        RenderedExport file = renderer.renderDdl(ExportScope.tenant(), "POSTGRESQL");
+        RenderedExport file = ddl(ExportScope.tenant(), "POSTGRESQL");
         String sql = text(file);
 
         assertThat(file.fileName()).isEqualTo("ddl.sql");
@@ -150,27 +124,48 @@ class ExportRendererAdapterTest {
 
     @Test
     void ddlRendersTheDialectNamedByTheStoredCode() {
-        RenderedExport file = renderer.renderDdl(ExportScope.tenant(), "MYSQL");
-        String sql = text(file);
+        String sql = text(ddl(ExportScope.tenant(), "MYSQL"));
 
         assertThat(sql).contains("-- DCC DDL export (MYSQL)", "CREATE TABLE `crm`.`customer` (",
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
-        assertThat(org.assertj.core.api.Assertions.catchThrowable(() ->
-                renderer.renderDdl(ExportScope.tenant(), "DB2")))
+        assertThat(catchThrowable(() -> ddl(ExportScope.tenant(), "DB2")))
                 .isInstanceOf(cn.org.openbanking.dcc.domain.shared.ValidationFailedException.class);
     }
 
     @Test
     void codesFilterSelectsOnlyTheRequestedCarrier() {
-        String api = text(renderer.renderApiDoc(ExportScope.codes(List.of("POST /customers")), ExportFormat.MARKDOWN));
+        String api = text(apiDoc(ExportScope.codes(List.of("POST /customers")), ExportFormat.MARKDOWN));
         assertThat(api).contains("POST /customers");
 
-        String empty = text(renderer.renderApiDoc(ExportScope.codes(List.of("GET /absent")), ExportFormat.MARKDOWN));
+        String empty = text(apiDoc(ExportScope.codes(List.of("GET /absent")), ExportFormat.MARKDOWN));
         assertThat(empty).doesNotContain("POST /customers");
 
-        String ddl = text(renderer.renderDdl(ExportScope.codes(List.of(GeneratorFixture.ENTITY.value())),
-                "POSTGRESQL"));
+        String ddl = text(ddl(ExportScope.codes(List.of(GeneratorFixture.ENTITY.value())), "POSTGRESQL"));
         assertThat(ddl).contains("CREATE TABLE");
+    }
+
+    private RenderedExport apiDoc(ExportScope scope, ExportFormat format) {
+        return handlers.require(cn.org.openbanking.dcc.domain.export.ExportType.API_DOC, format)
+                .render(source(scope), null);
+    }
+
+    private RenderedExport ddl(ExportScope scope, String dialectCode) {
+        return handlers.require(cn.org.openbanking.dcc.domain.export.ExportType.DDL, ExportFormat.SQL)
+                .render(source(scope), dialectCode);
+    }
+
+    private ExportSource source(ExportScope scope) {
+        boolean apiSelected = scope.codes().isEmpty()
+                || scope.matchesCode(api.targetName()) || scope.matchesCode(api.entityCode().value());
+        boolean tableSelected = scope.codes().isEmpty()
+                || scope.matchesCode(table.targetName()) || scope.matchesCode(table.entityCode().value());
+        List<DictionaryItem> dictionaries = fixture.dictionaries.values().stream()
+                .sorted(Comparator.comparing(item -> item.code().value())).toList();
+        return new ExportSource(scope, List.of("crm"),
+                dictionaries.stream().map(item -> new ExportSource.DictionaryRow("retail", item, 2)).toList(),
+                List.of(new ExportSource.EntityView(fixture.entity, dictionaries)),
+                apiSelected ? List.of(new ExportSource.ApiArtifact(api, fixture.entity, dictionaries)) : List.of(),
+                tableSelected ? List.of(new ExportSource.TableArtifact(table, fixture.entity, dictionaries)) : List.of());
     }
 
     private static List<String> row(org.apache.poi.ss.usermodel.Sheet sheet, int index) {

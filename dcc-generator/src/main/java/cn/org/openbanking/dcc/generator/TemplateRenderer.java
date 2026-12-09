@@ -1,5 +1,6 @@
 package cn.org.openbanking.dcc.generator;
 
+import org.springframework.stereotype.Component;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templatemode.TemplateMode;
@@ -14,6 +15,7 @@ import java.util.Map;
  * Standalone Thymeleaf renderer for text templates under {@code templates/}. TEXT mode emits every
  * value verbatim: templates use {@code [(${...})]} and nothing is HTML-escaped.
  */
+@Component
 public final class TemplateRenderer {
 
     private final SpringTemplateEngine engine;

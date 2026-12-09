@@ -10,7 +10,7 @@ import cn.org.openbanking.dcc.domain.model.ChangeKind;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.governance.QualityRule;
 import cn.org.openbanking.dcc.domain.governance.QualityRuleRepository;
-import cn.org.openbanking.dcc.domain.governance.RuleEvaluator;
+import cn.org.openbanking.dcc.app.governance.RuleEvaluator;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
@@ -37,18 +37,24 @@ public class ValidateUseCase {
     private final DictionaryRepository dictionaries;
     private final EntityRepository entities;
     private final QualityRuleRepository rules;
-    private final RuleEvaluator evaluator = new RuleEvaluator();
+    private final RuleEvaluator evaluator;
 
     public ValidateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities) {
-        this(concepts, dictionaries, entities, null);
+        this(concepts, dictionaries, entities, null, null);
     }
 
     public ValidateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
                            QualityRuleRepository rules) {
+        this(concepts, dictionaries, entities, rules, null);
+    }
+
+    public ValidateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
+                           QualityRuleRepository rules, RuleEvaluator evaluator) {
         this.concepts = concepts;
         this.dictionaries = dictionaries;
         this.entities = entities;
         this.rules = rules;
+        this.evaluator = evaluator;
     }
 
     @Transactional(readOnly = true)
@@ -82,7 +88,7 @@ public class ValidateUseCase {
     }
 
     private void evaluate(LogicalEntity entity) {
-        if (rules == null) {
+        if (rules == null || evaluator == null) {
             return;
         }
         Map<String, DictionaryItem> upstream = new java.util.LinkedHashMap<>();

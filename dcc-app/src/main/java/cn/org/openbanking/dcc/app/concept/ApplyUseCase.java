@@ -5,7 +5,6 @@ import cn.org.openbanking.dcc.app.Definitions;
 import cn.org.openbanking.dcc.app.IdGenerator;
 import cn.org.openbanking.dcc.app.MetadataKind;
 import cn.org.openbanking.dcc.domain.platform.EntityQuota;
-import cn.org.openbanking.dcc.app.SystemIdGenerator;
 import cn.org.openbanking.dcc.domain.catalog.Concept;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
@@ -57,7 +56,7 @@ public class ApplyUseCase {
 
     public ApplyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
                         ChangeRequestStore changeRequests, EntityQuota quota) {
-        this(concepts, dictionaries, entities, changeRequests, quota, new SystemIdGenerator(), Clock.systemUTC());
+        this(concepts, dictionaries, entities, changeRequests, quota, () -> UUID.randomUUID(), Clock.systemUTC());
     }
 
     public ApplyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
