@@ -10,7 +10,7 @@ import java.util.Map;
 public final class MapTool implements DccTool {
 
     private static final String SCHEMA = """
-            {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"entityCode":{"type":"string","description":"实体 code"},"entityVersion":{"type":"string","description":"冻结的实体版本"},"applicationCode":{"type":"string","description":"应用 code"},"targetKind":{"type":"string","description":"TABLE/API/MESSAGE"},"targetName":{"type":"string","description":"载体名称"},"fieldMappings":{"type":"array","items":{"type":"object"}},"omittedFields":{"type":"array","items":{"type":"object"}}},"required":["entityCode","entityVersion","applicationCode","targetKind","targetName","fieldMappings","omittedFields"]}
+            {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"entityCode":{"type":"string","description":"实体 code"},"entityVersion":{"type":"string","description":"冻结的实体版本"},"applicationCode":{"type":"string","description":"应用 code"},"targetKind":{"type":"string","description":"TABLE/API/MESSAGE"},"targetName":{"type":"string","description":"载体名称"},"dialect":{"type":"string","description":"TABLE 生成 DDL 的方言，默认 POSTGRESQL"},"fieldMappings":{"type":"array","items":{"type":"object"}},"omittedFields":{"type":"array","items":{"type":"object"}}},"required":["entityCode","entityVersion","applicationCode","targetKind","targetName","fieldMappings","omittedFields"]}
             """;
 
     private final MapUseCase map;
@@ -55,6 +55,7 @@ public final class MapTool implements DccTool {
                 DccToolSupport.requiredString(arguments, "targetKind"),
                 DccToolSupport.requiredString(arguments, "targetName"),
                 DccToolSupport.mappings(DccToolSupport.mapList(arguments, "fieldMappings")),
-                DccToolSupport.omissions(DccToolSupport.mapList(arguments, "omittedFields"))))));
+                DccToolSupport.omissions(DccToolSupport.mapList(arguments, "omittedFields")),
+                DccToolSupport.optionalString(arguments, "dialect")))));
     }
 }

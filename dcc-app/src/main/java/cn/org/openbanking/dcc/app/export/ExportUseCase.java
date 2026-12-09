@@ -7,6 +7,7 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
+import cn.org.openbanking.dcc.domain.ddl.DdlScript;
 import cn.org.openbanking.dcc.domain.ddl.DdlScriptStore;
 import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFileStore;
@@ -200,16 +201,17 @@ public class ExportUseCase {
             throw new ValidationFailedException("baseline is only supported for DDL", "baseline");
         }
         String dialectCode = ExportJob.DEFAULT_DIALECT;
+        ExportScope scope = ExportScope.of(command.applicationCode(), command.codes());
         if (type == ExportType.DDL) {
             String requested = command.dialect() == null || command.dialect().isBlank()
                     ? ExportJob.DEFAULT_DIALECT : command.dialect();
             dialectCode = dialects.require(requested).code();
+            validateDdlDialect(dialectCode, scope);
         }
         if (command.templateCode() != null && !command.templateCode().isBlank()
                 && !command.templateCode().equals(handler.type().templateCode())) {
             throw new ValidationFailedException("templateCode is invalid for " + type, "templateCode");
         }
-        ExportScope scope = ExportScope.of(command.applicationCode(), command.codes());
         TenantId tenant = tenants.current();
         ExportJob job = ExportJob.create(ids.next(), tenant, type, format, scope, dialectCode, baseline,
                 Instant.now());
@@ -290,19 +292,55 @@ public class ExportUseCase {
                         new ExportSource.EntityView(entity, dictionaries(entity)));
                 return new ExportSource.TableArtifact(carrier, entity, dictionaries(entity));
             }).toList();
-            scripts = ddlScripts == null ? List.of() : ddlScripts.findAll().stream()
-                    .filter(script -> scope.matchesApplication(script.applicationCode()))
-                    .filter(script -> scope.codes().isEmpty() || scope.matchesCode(script.targetRef())
-                            || scope.matchesCode(script.entityCode()))
-                    .sorted(Comparator.comparing(cn.org.openbanking.dcc.domain.ddl.DdlScript::applicationCode)
-                            .thenComparing(cn.org.openbanking.dcc.domain.ddl.DdlScript::targetRef)
-                            .thenComparing(cn.org.openbanking.dcc.domain.ddl.DdlScript::scriptVersion))
-                    .toList();
+            scripts = scopedDdlScripts(scope);
         } else if (type == ExportType.DICTIONARY) {
             rows = dictionaryRows(scope);
         }
         entityViews = List.copyOf(views.values());
         return new ExportSource(scope, applications, rows, entityViews, apis, tables, scripts, baseline);
+    }
+
+    /** A DDL job may only target a range whose scripts and materializations all use the same dialect. */
+    private void validateDdlDialect(String dialectCode, ExportScope scope) {
+        List<Map<String, String>> mismatches = new ArrayList<>();
+        for (Materialization carrier : carriers(scope, TargetKind.TABLE)) {
+            if (!sameDialect(carrier.dialectCode(), dialectCode)) {
+                mismatches.add(mismatch(carrier.targetName(), carrier.dialectCode(), "MATERIALIZATION"));
+            }
+        }
+        for (DdlScript script : scopedDdlScripts(scope)) {
+            if (!sameDialect(script.dialectCode(), dialectCode)) {
+                mismatches.add(mismatch(script.targetRef(), script.dialectCode(), "DDL_SCRIPT"));
+            }
+        }
+        if (!mismatches.isEmpty()) {
+            throw new ValidationFailedException(
+                    "DDL export dialect " + dialectCode + " does not match the scoped scripts/materializations",
+                    Map.of("violations", List.of("dialect"), "dialect", dialectCode,
+                            "mismatches", List.copyOf(mismatches)));
+        }
+    }
+
+    private List<DdlScript> scopedDdlScripts(ExportScope scope) {
+        if (ddlScripts == null) {
+            return List.of();
+        }
+        return ddlScripts.findAll().stream()
+                .filter(script -> scope.matchesApplication(script.applicationCode()))
+                .filter(script -> scope.codes().isEmpty() || scope.matchesCode(script.targetRef())
+                        || scope.matchesCode(script.entityCode()))
+                .sorted(Comparator.comparing(DdlScript::applicationCode)
+                        .thenComparing(DdlScript::targetRef)
+                        .thenComparing(DdlScript::scriptVersion))
+                .toList();
+    }
+
+    private static Map<String, String> mismatch(String target, String dialect, String source) {
+        return Map.of("target", target, "dialect", dialect, "source", source);
+    }
+
+    private static boolean sameDialect(String left, String right) {
+        return left != null && right != null && left.equalsIgnoreCase(right);
     }
 
     private List<Materialization> carriers(ExportScope scope, TargetKind kind) {

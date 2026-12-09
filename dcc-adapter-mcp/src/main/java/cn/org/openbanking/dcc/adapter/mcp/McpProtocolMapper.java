@@ -74,6 +74,14 @@ public final class McpProtocolMapper {
     public MapUseCase.Command mapCommand(String entityCode, String entityVersion, String applicationCode,
                                          String targetKind, String targetName, List<FieldMappingRequest> mappings,
                                          List<cn.org.openbanking.dcc.client.OmittedFieldRequest> omissions) {
+        return mapCommand(entityCode, entityVersion, applicationCode, targetKind, targetName, mappings, omissions,
+                null);
+    }
+
+    public MapUseCase.Command mapCommand(String entityCode, String entityVersion, String applicationCode,
+                                         String targetKind, String targetName, List<FieldMappingRequest> mappings,
+                                         List<cn.org.openbanking.dcc.client.OmittedFieldRequest> omissions,
+                                         String dialectCode) {
         List<MapUseCase.MappingCommand> mapped = mappings == null ? List.of()
                 : mappings.stream().map(this::mapping).toList();
         List<MapUseCase.OmittedCommand> omitted = omissions == null ? List.of()
@@ -81,7 +89,7 @@ public final class McpProtocolMapper {
                         .map(item -> new MapUseCase.OmittedCommand(item.fieldCode(), item.reason()))
                         .toList();
         return new MapUseCase.Command(entityCode, entityVersion, applicationCode,
-                parse(TargetKind.class, targetKind, "targetKind"), targetName, mapped, omitted);
+                parse(TargetKind.class, targetKind, "targetKind"), targetName, mapped, omitted, dialectCode);
     }
 
     public GenerateUseCase.Command generateCommand(String entityCode, String entityVersion, String applicationCode,

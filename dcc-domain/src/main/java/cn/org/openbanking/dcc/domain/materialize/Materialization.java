@@ -11,6 +11,7 @@ import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -18,6 +19,9 @@ import java.util.UUID;
 
 /** Immutable L3 aggregate: a frozen L2 version projected onto one application target. */
 public final class Materialization {
+
+    /** Legacy rows and requests without a dialect keep rendering PostgreSQL. */
+    public static final String DEFAULT_DIALECT = "POSTGRESQL";
 
     private final UUID id;
     private final Code entityCode;
@@ -28,10 +32,11 @@ public final class Materialization {
     private final List<FieldMapping> fieldMappings;
     private final List<OmittedField> omittedFields;
     private final TablePlacement placement;
+    private final String dialectCode;
 
     private Materialization(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                             TargetKind targetKind, String targetName, List<FieldMapping> fieldMappings,
-                            List<OmittedField> omittedFields, TablePlacement placement) {
+                            List<OmittedField> omittedFields, TablePlacement placement, String dialectCode) {
         this.id = Objects.requireNonNull(id, "id");
         this.entityCode = Objects.requireNonNull(entityCode, "entityCode");
         this.entityVersion = Objects.requireNonNull(entityVersion, "entityVersion");
@@ -41,6 +46,7 @@ public final class Materialization {
         this.fieldMappings = List.copyOf(fieldMappings);
         this.omittedFields = List.copyOf(omittedFields);
         this.placement = placement;
+        this.dialectCode = normalizeDialect(dialectCode);
     }
 
     public static Materialization create(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
@@ -48,13 +54,22 @@ public final class Materialization {
                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
                                          EntityReader entities, MaterializationRepository repository) {
         return create(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                fieldMappings, omittedFields, null, entities, repository);
+                fieldMappings, omittedFields, null, DEFAULT_DIALECT, entities, repository);
     }
 
     public static Materialization create(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                                          TargetKind targetKind, String targetName,
                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
                                          TablePlacement placement,
+                                         EntityReader entities, MaterializationRepository repository) {
+        return create(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, placement, DEFAULT_DIALECT, entities, repository);
+    }
+
+    public static Materialization create(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                         TargetKind targetKind, String targetName,
+                                         List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                         TablePlacement placement, String dialectCode,
                                          EntityReader entities, MaterializationRepository repository) {
         if (id == null || entityCode == null || entityVersion == null || applicationCode == null
                 || targetKind == null || entities == null || repository == null) {
@@ -68,7 +83,7 @@ public final class Materialization {
             throw new TargetDuplicateException(applicationCode, targetKind, targetName);
         }
         return validated(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                fieldMappings, omittedFields, placement, entities);
+                fieldMappings, omittedFields, placement, dialectCode, entities);
     }
 
     /**
@@ -80,21 +95,29 @@ public final class Materialization {
                                           List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
                                           EntityReader entities) {
         return upgrade(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                fieldMappings, omittedFields, null, entities);
+                fieldMappings, omittedFields, null, DEFAULT_DIALECT, entities);
     }
 
     public static Materialization upgrade(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                                           TargetKind targetKind, String targetName,
                                           List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
                                           TablePlacement placement, EntityReader entities) {
+        return upgrade(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, placement, DEFAULT_DIALECT, entities);
+    }
+
+    public static Materialization upgrade(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                          TargetKind targetKind, String targetName,
+                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                          TablePlacement placement, String dialectCode, EntityReader entities) {
         return validated(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                fieldMappings, omittedFields, placement, entities);
+                fieldMappings, omittedFields, placement, dialectCode, entities);
     }
 
     private static Materialization validated(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                                              TargetKind targetKind, String targetName,
                                              List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
-                                             TablePlacement placement, EntityReader entities) {
+                                             TablePlacement placement, String dialectCode, EntityReader entities) {
         if (id == null || entityCode == null || entityVersion == null || applicationCode == null
                 || targetKind == null || entities == null) {
             throw new ValidationFailedException("Materialization requires an identity, entity, target and ports",
@@ -156,7 +179,7 @@ public final class Materialization {
             }
         }
         return new Materialization(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                mappings, omissions, validatedPlacement(placement, available, mappedCodes));
+                mappings, omissions, validatedPlacement(placement, available, mappedCodes), dialectCode);
     }
 
     private static TablePlacement validatedPlacement(TablePlacement placement, Map<String, LogicalField> available,
@@ -186,20 +209,28 @@ public final class Materialization {
                                           TargetKind targetKind, String targetName,
                                           List<FieldMapping> fieldMappings, List<OmittedField> omittedFields) {
         return restore(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                fieldMappings, omittedFields, null);
+                fieldMappings, omittedFields, null, DEFAULT_DIALECT);
     }
 
     public static Materialization restore(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                                           TargetKind targetKind, String targetName,
                                           List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
                                           TablePlacement placement) {
+        return restore(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, placement, DEFAULT_DIALECT);
+    }
+
+    public static Materialization restore(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                          TargetKind targetKind, String targetName,
+                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                          TablePlacement placement, String dialectCode) {
         if (id == null || entityCode == null || entityVersion == null || applicationCode == null
                 || targetKind == null || targetName == null || targetName.isBlank()) {
             throw new ValidationFailedException("Materialization snapshot is incomplete", "materialization");
         }
         return new Materialization(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
                 fieldMappings == null ? List.of() : fieldMappings,
-                omittedFields == null ? List.of() : omittedFields, placement);
+                omittedFields == null ? List.of() : omittedFields, placement, dialectCode);
     }
 
     public UUID id() {
@@ -236,6 +267,14 @@ public final class Materialization {
 
     public TablePlacement placement() {
         return placement;
+    }
+
+    public String dialectCode() {
+        return dialectCode;
+    }
+
+    private static String normalizeDialect(String code) {
+        return code == null || code.isBlank() ? DEFAULT_DIALECT : code.trim().toUpperCase(Locale.ROOT);
     }
 
     public boolean maps(Code fieldCode) {

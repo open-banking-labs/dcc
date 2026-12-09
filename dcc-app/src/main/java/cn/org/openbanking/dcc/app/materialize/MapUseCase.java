@@ -30,7 +30,7 @@ import java.util.UUID;
 /** Loads a frozen entity version plus its dictionary constraints, then saves an L3 projection. */
 public class MapUseCase {
 
-    public static final String DEFAULT_DIALECT = "POSTGRESQL";
+    public static final String DEFAULT_DIALECT = Materialization.DEFAULT_DIALECT;
 
     public record MappingCommand(String fieldCode, String targetField, Integer length, Integer precision,
                                  Integer scale, Masking masking, Boolean nullable) {
@@ -143,35 +143,38 @@ public class MapUseCase {
 
         Optional<Materialization> existing = store.findByTarget(application, command.targetKind(),
                 command.targetName());
-        Materialization saved;
         Materialization previous = existing.orElse(null);
+        // An omitted dialect/placement inherits the existing target; only a new target falls back to the default.
+        String dialectCode = normalizeDialect(command.dialectCode(),
+                previous == null ? DEFAULT_DIALECT : previous.dialectCode());
+        TablePlacement placement = command.placement() == null && previous != null
+                ? previous.placement() : command.placement();
+        Materialization saved;
         if (previous != null) {
             if (!previous.entityCode().equals(entityCode) || previous.entityVersion().compareTo(version) >= 0) {
                 throw new cn.org.openbanking.dcc.domain.materialize.TargetDuplicateException(
                         application, command.targetKind(), command.targetName());
             }
             saved = Materialization.upgrade(previous.id(), entityCode, version, application,
-                    command.targetKind(), command.targetName(), mappings, omissions, command.placement(),
+                    command.targetKind(), command.targetName(), mappings, omissions, placement, dialectCode,
                     (code, entityVersion) -> entities.find(code, entityVersion));
             saved = store.update(saved);
         } else {
             Materialization materialization = Materialization.create(ids.next(), entityCode, version, application,
-                    command.targetKind(), command.targetName(), mappings, omissions, command.placement(),
+                    command.targetKind(), command.targetName(), mappings, omissions, placement, dialectCode,
                     (code, entityVersion) -> entities.find(code, entityVersion), store);
             saved = store.save(materialization);
         }
 
-        String dialectCode = command.dialectCode() == null || command.dialectCode().isBlank()
-                ? DEFAULT_DIALECT : command.dialectCode().trim().toUpperCase(Locale.ROOT);
         if (ddlScripts != null && command.targetKind() == TargetKind.TABLE) {
             if (previous == null) {
-                ddlScripts.recordCreate(entity, saved, dialectCode);
+                ddlScripts.recordCreate(entity, saved);
             } else {
                 LogicalEntity from = entities.find(previous.entityCode(), previous.entityVersion())
                         .orElseThrow(() -> new ValidationFailedException(
                                 "Previous entity version not found: " + previous.entityCode().value()
                                         + "@" + previous.entityVersion(), "entityVersion"));
-                ddlScripts.recordUpgrade(from, previous, entity, saved, dialectCode);
+                ddlScripts.recordUpgrade(from, previous, entity, saved);
             }
         }
         MaterializationHash.Fingerprint fingerprint = hashes.of(saved);
@@ -202,5 +205,11 @@ public class MapUseCase {
             throw new ValidationFailedException(path + " is required", path);
         }
         return value.trim();
+    }
+
+    private static String normalizeDialect(String requested, String fallback) {
+        String dialect = requested == null || requested.isBlank() ? fallback : requested.trim();
+        return dialect == null || dialect.isBlank()
+                ? DEFAULT_DIALECT : dialect.toUpperCase(Locale.ROOT);
     }
 }

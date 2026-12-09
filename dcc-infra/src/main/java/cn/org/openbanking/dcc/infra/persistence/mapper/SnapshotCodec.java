@@ -73,7 +73,8 @@ public class SnapshotCodec {
         MaterializationSnapshot snapshot = new MaterializationSnapshot(SCHEMA_VERSION, materialization.id(),
                 materialization.entityCode().value(), materialization.entityVersion().toString(),
                 materialization.applicationCode().value(), materialization.targetKind().name(),
-                materialization.targetName(), mappings, omissions, placement(materialization.placement()));
+                materialization.targetName(), mappings, omissions, materialization.dialectCode(),
+                placement(materialization.placement()));
         return write(snapshot);
     }
 
@@ -108,7 +109,7 @@ public class SnapshotCodec {
         return Materialization.restore(snapshot.id(), new Code(snapshot.entityCode()),
                 SemVer.parse(snapshot.entityVersion()), new Code(snapshot.applicationCode()),
                 TargetKind.valueOf(snapshot.targetKind()), snapshot.targetName(), mappings, omissions,
-                placement(snapshot.placement()));
+                placement(snapshot.placement()), snapshot.dialectCode());
     }
 
     private static TablePlacement placement(PlacementSnapshot snapshot) {
@@ -166,7 +167,7 @@ public class SnapshotCodec {
     public record MaterializationSnapshot(int schemaVersion, UUID id, String entityCode, String entityVersion,
                                           String applicationCode, String targetKind, String targetName,
                                           List<MappingSnapshot> fieldMappings, List<OmittedSnapshot> omittedFields,
-                                          PlacementSnapshot placement) {
+                                          String dialectCode, PlacementSnapshot placement) {
     }
 
     public record PlacementSnapshot(ShardingSnapshot sharding, PartitioningSnapshot partitioning) {

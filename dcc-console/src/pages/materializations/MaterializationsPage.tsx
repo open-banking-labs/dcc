@@ -32,6 +32,7 @@ const EMPTY_FORM = {
   applicationCode: '',
   targetKind: 'TABLE',
   targetName: '',
+  dialect: 'POSTGRESQL',
   shardingEnabled: false,
   partitioningEnabled: false,
   databaseCount: '1',
@@ -117,6 +118,8 @@ export default function MaterializationsPage() {
   const [application, setApplication] = useState('')
   const entities = useAsyncData(() => api.listEntities('', 50), [])
   const materializations = useAsyncData(() => api.listMaterializations(application), [application])
+  const catalog = useAsyncData(() => api.exportCatalog(), [])
+  const dialectOptions = catalog.data?.types.find((type) => type.type === 'DDL')?.dialects ?? ['POSTGRESQL']
   const [form, setForm] = useState(EMPTY_FORM)
   const [fieldOptions, setFieldOptions] = useState<FieldView[]>([])
   const [result, setResult] = useState<MapResponse | null>(null)
@@ -176,6 +179,7 @@ export default function MaterializationsPage() {
       applicationCode: form.applicationCode.trim(),
       targetKind: form.targetKind,
       targetName: form.targetName.trim(),
+      dialectCode: form.dialect,
       fieldMappings: form.mappings.map((row): FieldMappingRequest => ({
         fieldCode: row.fieldCode,
         targetField: row.targetField,
@@ -255,6 +259,12 @@ export default function MaterializationsPage() {
             </div>
             <Field label="目标名称 *">
               <TextInput required value={form.targetName} onChange={(e) => update('targetName', e.target.value)} placeholder="customer" className="font-mono" />
+            </Field>
+
+            <Field label="SQL 方言" hint="来自 /exports/catalog；TABLE 载体生成 DDL 时使用，缺省 POSTGRESQL">
+              <SelectInput aria-label="SQL 方言" value={form.dialect} onChange={(e) => update('dialect', e.target.value)}>
+                {dialectOptions.map((dialect) => <option key={dialect} value={dialect}>{dialect}</option>)}
+              </SelectInput>
             </Field>
 
             <details ref={placementRef} className="rounded border border-border bg-muted/30 p-2" data-testid="placement-section">

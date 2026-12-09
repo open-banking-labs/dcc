@@ -6,6 +6,7 @@ import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
+import cn.org.openbanking.dcc.domain.materialize.PhysicalTable;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
@@ -82,32 +83,48 @@ public class DatabaseDriftUseCase {
     private void checkArtifact(Artifact artifact, Materialization materialization, TargetSchema schema,
                                List<Finding> findings) {
         String ref = artifact.ref();
-        String table = materialization.targetName();
-        if (table.isBlank()) {
+        if (materialization.targetName() == null || materialization.targetName().isBlank()) {
             return;
         }
-        if (!schema.tableExists(schemaName, table)) {
-            findings.add(new Finding(MISSING_TABLE, ref, null, ERROR,
-                    "Target table is missing: " + schemaName + "." + table));
-            return;
-        }
-
         Set<String> expected = materialization.fieldMappings().stream()
                 .map(FieldMapping::targetField)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        Set<String> actual = schema.columns(schemaName, table);
-        for (String column : expected) {
-            if (!contains(actual, column)) {
-                findings.add(new Finding(MISSING_COLUMN, ref, column, ERROR,
-                        "Target column is missing: " + column));
+        for (PhysicalTable table : physicalTables(materialization)) {
+            String qualified = table.schema() + "." + table.name();
+            if (!schema.tableExists(table.schema(), table.name())) {
+                findings.add(new Finding(MISSING_TABLE, ref, null, ERROR,
+                        "Target table is missing: " + qualified));
+                continue;
+            }
+            Set<String> actual = schema.columns(table.schema(), table.name());
+            for (String column : expected) {
+                if (!contains(actual, column)) {
+                    findings.add(new Finding(MISSING_COLUMN, ref, column, ERROR,
+                            "Target column is missing: " + qualified + "." + column));
+                }
+            }
+            for (String column : actual) {
+                if (!contains(expected, column)) {
+                    findings.add(new Finding(EXTRA_COLUMN, ref, column, WARN,
+                            "Target column is not mapped: " + qualified + "." + column));
+                }
             }
         }
-        for (String column : actual) {
-            if (!contains(expected, column)) {
-                findings.add(new Finding(EXTRA_COLUMN, ref, column, WARN,
-                        "Target column is not mapped: " + column));
-            }
+    }
+
+    /** Placement decides the real physical tables; without one the target is a single table. */
+    private List<PhysicalTable> physicalTables(Materialization materialization) {
+        if (materialization.placement() != null) {
+            return materialization.placement().physicalTables(materialization.applicationCode(),
+                    materialization.targetName());
         }
+        String target = materialization.targetName();
+        int separator = target.lastIndexOf('.');
+        if (separator > 0 && separator < target.length() - 1) {
+            return List.of(PhysicalTable.single(target.substring(0, separator),
+                    target.substring(separator + 1)));
+        }
+        return List.of(PhysicalTable.single(schemaName, target));
     }
 
     private static boolean contains(Set<String> names, String candidate) {

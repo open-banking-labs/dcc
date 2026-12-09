@@ -6,6 +6,8 @@ import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.support.AppFixture;
 import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
+import cn.org.openbanking.dcc.domain.materialize.Sharding;
+import cn.org.openbanking.dcc.domain.materialize.TablePlacement;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import org.junit.jupiter.api.Test;
@@ -73,6 +75,24 @@ class DatabaseDriftUseCaseTest {
     }
 
     @Test
+    void shardedTablesAreCheckedOneByOneInsteadOfTheLogicalTarget() {
+        mapSharded();
+        DatabaseDriftUseCase useCase = useCase(new FakeTargetSchema(Map.of(
+                "crm_0.customer_0_0", Set.of("id", "mobile"),
+                "crm_0.customer_0_1", Set.of("id"),
+                "crm_1.customer_1_0", Set.of("id", "mobile"))));
+
+        List<Finding> findings = useCase.execute(command()).findings();
+
+        assertThat(findings).extracting(Finding::kind, Finding::column, Finding::message)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(DatabaseDriftUseCase.MISSING_COLUMN, "mobile",
+                                "Target column is missing: crm_0.customer_0_1.mobile"),
+                        org.assertj.core.groups.Tuple.tuple(DatabaseDriftUseCase.MISSING_TABLE, null,
+                                "Target table is missing: crm_1.customer_1_1"));
+    }
+
+    @Test
     void defaultSchemaCanBeOverridden() {
         map();
         DatabaseDriftUseCase useCase = new DatabaseDriftUseCase(fixture.artifacts, fixture.materializations,
@@ -98,6 +118,18 @@ class DatabaseDriftUseCaseTest {
 
     private DatabaseDriftUseCase useCase(TargetSchema target) {
         return new DatabaseDriftUseCase(fixture.artifacts, fixture.materializations, Optional.of(target));
+    }
+
+    private MapUseCase.Result mapSharded() {
+        return new MapUseCase(fixture.entities, fixture.dictionaries, fixture.materializations,
+                fixture.artifacts, fixture.tenants).execute(new MapUseCase.Command("customer", "1.1.0", "crm",
+                        TargetKind.TABLE, "customer",
+                        List.of(new MapUseCase.MappingCommand("customer.id", "id", null, null, null,
+                                        Masking.NONE, false),
+                                new MapUseCase.MappingCommand("customer.mobile", "mobile", 32, null, null,
+                                        Masking.PARTIAL, false)),
+                        List.of(), new TablePlacement(new Sharding(2, 2, new cn.org.openbanking.dcc.domain.shared.Code(
+                                "customer.id")), null)));
     }
 
     private MapUseCase.Result map() {

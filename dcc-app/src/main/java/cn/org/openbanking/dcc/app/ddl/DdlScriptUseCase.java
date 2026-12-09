@@ -5,7 +5,9 @@ import cn.org.openbanking.dcc.domain.ddl.DdlScript;
 import cn.org.openbanking.dcc.domain.ddl.DdlScriptStore;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
+import cn.org.openbanking.dcc.domain.shared.ConflictException;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.time.Clock;
 import java.util.Comparator;
@@ -18,6 +20,7 @@ import java.util.regex.Pattern;
 public class DdlScriptUseCase {
 
     private static final Pattern VERSION = Pattern.compile("V(\\d+)");
+    private static final int MAX_VERSION_ATTEMPTS = 3;
 
     private final DdlScriptStore store;
     private final DdlScriptRenderer renderer;
@@ -34,16 +37,35 @@ public class DdlScriptUseCase {
         this.tenants = tenants;
     }
 
-    public DdlScript recordCreate(LogicalEntity entity, Materialization materialization, String dialectCode) {
+    public DdlScript recordCreate(LogicalEntity entity, Materialization materialization) {
+        String dialectCode = materialization.dialectCode();
         DdlScriptRenderer.Rendered rendered = renderer.renderCreate(entity, materialization, dialectCode);
         return append(materialization, null, entity.version().toString(), "CREATE", rendered, dialectCode);
     }
 
+    /**
+     * Kept for callers compiled against the old signature. The materialization is now the source of
+     * truth for the dialect; the argument is ignored on purpose so a job cannot silently override it.
+     */
+    public DdlScript recordCreate(LogicalEntity entity, Materialization materialization, String ignoredDialect) {
+        return recordCreate(entity, materialization);
+    }
+
     public DdlScript recordUpgrade(LogicalEntity from, Materialization previous, LogicalEntity to,
-                                   Materialization next, String dialectCode) {
+                                   Materialization next) {
+        String dialectCode = next.dialectCode();
         DdlScriptRenderer.Rendered rendered = renderer.renderAlter(from, previous, to, next, dialectCode);
         return append(next, previous.entityVersion().toString(), to.version().toString(), "ALTER", rendered,
                 dialectCode);
+    }
+
+    /**
+     * Kept for callers compiled against the old signature. The new materialization is the source of
+     * truth for the dialect; the argument is ignored on purpose.
+     */
+    public DdlScript recordUpgrade(LogicalEntity from, Materialization previous, LogicalEntity to,
+                                   Materialization next, String ignoredDialect) {
+        return recordUpgrade(from, previous, to, next);
     }
 
     public List<DdlScript> list() {
@@ -67,19 +89,39 @@ public class DdlScriptUseCase {
                              String kind, DdlScriptRenderer.Rendered rendered, String dialectCode) {
         String application = materialization.applicationCode().value();
         String targetRef = materialization.targetName();
-        List<DdlScript> existing = store.findByTarget(application, targetRef);
         String entityCode = materialization.entityCode().value();
-        DdlScript duplicate = existing.stream()
+        for (int attempt = 1; attempt <= MAX_VERSION_ATTEMPTS; attempt++) {
+            List<DdlScript> existing = store.findByTarget(application, targetRef);
+            DdlScript duplicate = sameChange(existing, entityCode, fromVersion, toVersion);
+            if (duplicate != null) {
+                return duplicate;
+            }
+            DdlScript script = DdlScript.create(ids.next(), tenants.current(), application, targetRef, entityCode,
+                    fromVersion, toVersion, nextVersion(existing), kind + ": " + rendered.description(),
+                    dialectCode, rendered.script(), rendered.requiresReview(), clock.instant());
+            try {
+                return store.save(script);
+            } catch (DuplicateKeyException conflict) {
+                DdlScript raced = sameChange(store.findByTarget(application, targetRef), entityCode,
+                        fromVersion, toVersion);
+                if (raced != null) {
+                    return raced;
+                }
+                if (attempt == MAX_VERSION_ATTEMPTS) {
+                    throw new ConflictException("DDL script version allocation conflicted after "
+                            + MAX_VERSION_ATTEMPTS + " attempts for " + application + "/" + targetRef);
+                }
+            }
+        }
+        throw new ConflictException("DDL script version allocation conflicted for "
+                + application + "/" + targetRef);
+    }
+
+    private static DdlScript sameChange(List<DdlScript> existing, String entityCode, String fromVersion,
+                                        String toVersion) {
+        return existing.stream()
                 .filter(script -> script.isSameChange(entityCode, fromVersion, toVersion))
                 .findFirst().orElse(null);
-        if (duplicate != null) {
-            return duplicate;
-        }
-        String scriptVersion = nextVersion(existing);
-        DdlScript script = DdlScript.create(ids.next(), tenants.current(), application, targetRef, entityCode,
-                fromVersion, toVersion, scriptVersion, kind + ": " + rendered.description(), dialectCode,
-                rendered.script(), rendered.requiresReview(), clock.instant());
-        return store.save(script);
     }
 
     private static String nextVersion(List<DdlScript> existing) {

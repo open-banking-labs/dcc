@@ -205,10 +205,12 @@ class PersistenceIntegrationTest {
                 published.version(), new Code("app.mat"), TargetKind.TABLE, "t_customer_mat",
                 List.of(FieldMapping.of(new Code("id"), "id", null, null, null, Masking.NONE, false),
                         FieldMapping.of(new Code("mobile"), "mobile", null, null, null, Masking.HASH, false)),
-                List.of(), entities, materializations);
+                List.of(), null, "MYSQL", entities, materializations);
         materializations.save(materialization);
 
         assertThat(materializations.exists(new Code("app.mat"), TargetKind.TABLE, "t_customer_mat")).isTrue();
+        assertThat(materializations.findById(materialization.id()).orElseThrow().dialectCode())
+                .isEqualTo("MYSQL");
         assertThat(entities.read(published.code(), published.version()).orElseThrow().status())
                 .isEqualTo(LifecycleStatus.ACTIVE);
     }

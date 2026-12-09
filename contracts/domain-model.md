@@ -128,6 +128,7 @@
 | `fieldMappings` | FieldMapping[] | 是 | |
 | `omittedFields` | object[] | 否 | `{fieldCode, reason}` |
 | `placement` | TablePlacement | 否 | 分片/分区；为空表示单个物理表 |
+| `dialectCode` | string | 是 | 生成 DDL 的 SQL 方言；缺省 `POSTGRESQL`，随快照 JSON 持久化 |
 
 不变量：
 
@@ -136,6 +137,8 @@
 - `identity` 字段必须映射。
 - 引用的 `entityCode@entityVersion` 必须存在且未弃用（`DRAFT` 可映射）。
 - 外键目标必须存在于同一应用的同环境载体中。
+- 同一载体的迁移脚本必须使用该载体的 `dialectCode`；DDL 导出 job 的方言必须与导出范围内所有脚本和物化一致，否则 `VALIDATION_FAILED` 并在 `details.mismatches` 列出 target 与方言。
+- 升级请求未提供 `placement` 或 `dialectCode` 时继承旧载体；显式移除 placement 不支持，按人工迁移处理。
 
 ### 3.2 FieldMapping（值对象）
 
@@ -170,6 +173,7 @@
 - 无分片时物理表名等于 `targetName`；有分片时按 `namePattern` 展开，数据库名为 `<schema>_<db>`。
 - 首次物化生成全部分片/分区；分片数只增不减，新增时只生成新增物理表。
 - HASH 分区数变化、key/pattern 变化、RANGE 边界改写与 LIST 值变化均需人工迁移，返回 `VALIDATION_FAILED`。
+- 数据库漂移检查必须按 `placement.physicalTables(...)` 逐张物理表校验，不能只检查逻辑 `targetName`。
 
 ## 4. L4 技术载体
 

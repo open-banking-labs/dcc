@@ -116,10 +116,11 @@ class DdlMigrationHistoryTest {
                         List.of(), history), "POSTGRESQL");
         assertThat(zip.fileName()).isEqualTo("ddl-scripts.zip");
         Map<String, String> entries = unzip(zip.bytes());
-        assertThat(entries.keySet()).containsExactly("V001__create_customer.sql", "V002__alter_customer.sql",
-                "V003__alter_customer.sql", "README.txt");
-        assertThat(entries.get("README.txt")).contains("V001__create_customer.sql", "baseline");
-        assertThat(entries.get("V001__create_customer.sql")).contains("CREATE TABLE");
+        assertThat(entries.keySet()).containsExactly("crm/crm.customer/V001__create.sql",
+                "crm/crm.customer/V002__alter.sql", "crm/crm.customer/V003__alter.sql", "README.txt");
+        assertThat(entries.get("README.txt")).contains("crm/crm.customer/V001__create.sql",
+                "{applicationCode}/{schema}.{table}/{scriptVersion}__{op}.sql");
+        assertThat(entries.get("crm/crm.customer/V001__create.sql")).contains("CREATE TABLE");
     }
 
     @Test
@@ -137,15 +138,18 @@ class DdlMigrationHistoryTest {
         DdlSqlHandler handler = new DdlSqlHandler(dialectRegistry, GeneratorFixture.generator());
 
         Map<String, String> withBaseline = unzip(handler.render(withBaseline(source), "POSTGRESQL").bytes());
-        assertThat(withBaseline.keySet()).containsExactly("V000__baseline.sql", "V001__create_customer.sql",
-                "README.txt");
+        assertThat(withBaseline.keySet()).containsExactly("V000__baseline.sql",
+                "crm/crm.customer/V001__create.sql", "README.txt");
         assertThat(withBaseline.get("V000__baseline.sql"))
                 .contains("-- model@sha256:", "CREATE TABLE \"crm_0\".\"customer_0_0\"",
                         "CREATE TABLE \"crm_1\".\"customer_1_1\"", "PARTITION BY HASH", "FOR VALUES WITH");
-        assertThat(withBaseline.get("README.txt")).contains("新环境先执行 baseline", "已有环境不要执行 baseline");
+        assertThat(withBaseline.get("README.txt"))
+                .contains("执行策略（二选一）", "新环境：只执行 V000__baseline.sql",
+                        "已有环境：只按 V001… 顺序执行增量脚本", "跳过 V000__baseline.sql",
+                        "当前状态快照", "不是 V001 之前的历史版本");
 
         Map<String, String> without = unzip(handler.render(source, "POSTGRESQL").bytes());
-        assertThat(without.keySet()).containsExactly("V001__create_customer.sql", "README.txt");
+        assertThat(without.keySet()).containsExactly("crm/crm.customer/V001__create.sql", "README.txt");
         assertThat(without).doesNotContainKey("V000__baseline.sql");
     }
 
@@ -298,7 +302,59 @@ class DdlMigrationHistoryTest {
         RenderedExport zip = new DdlSqlHandler(dialectRegistry, GeneratorFixture.generator())
                 .render(new ExportSource(ExportScope.tenant(), List.of(), List.of(), List.of(), List.of(),
                         List.of(), history), "POSTGRESQL");
-        assertThat(unzip(zip.bytes()).get("V001__create_customer.sql")).isEqualTo(sql);
+        assertThat(unzip(zip.bytes()).get("crm/crm.customer/V001__create.sql")).isEqualTo(sql);
+    }
+
+    @Test
+    void mysqlMaterializationStoresItsDialectAndRendersMysqlSyntax() {
+        entities.save(version("1.1.0", false));
+
+        useCase().execute(command("1.1.0", false, "MYSQL", null));
+
+        Materialization materialization = materializations.findAll().get(0);
+        DdlScript script = scripts.findAll().get(0);
+        assertThat(materialization.dialectCode()).isEqualTo("MYSQL");
+        assertThat(script.dialectCode()).isEqualTo("MYSQL");
+        assertThat(script.script()).contains("CREATE TABLE `crm`.`customer`", "`mobile`");
+    }
+
+    @Test
+    void upgradeWithoutPlacementOrDialectInheritsTheExistingTarget() {
+        entities.save(version("1.1.0", false));
+        entities.save(version("1.2.0", false));
+        MapUseCase useCase = useCase();
+
+        useCase.execute(command("1.1.0", false, "MYSQL", sharded(2, 2)));
+        useCase.execute(command("1.2.0", false, null, null));
+
+        Materialization materialization = materializations.findAll().get(0);
+        assertThat(materialization.placement()).isEqualTo(sharded(2, 2));
+        assertThat(materialization.dialectCode()).isEqualTo("MYSQL");
+        assertThat(scripts.findAll()).extracting(DdlScript::scriptVersion).containsExactly("V001", "V002");
+        assertThat(scripts.findAll()).extracting(DdlScript::dialectCode).containsExactly("MYSQL", "MYSQL");
+        assertThat(scripts.findAll().get(1).script())
+                .doesNotContain("shrink_plan", "需人工迁移", "PARTITION BY");
+    }
+
+    @Test
+    void tenantLevelZipUsesApplicationDirectoriesSoSameTableNamesDoNotCollide() throws Exception {
+        Instant at = Instant.parse("2026-12-09T00:00:00Z");
+        DdlScript crm = DdlScript.create(UUID.randomUUID(), TENANT, "crm", "crm.customer", "customer",
+                null, "1.1.0", "V001", "CREATE: CREATE TABLE crm.customer", "MYSQL",
+                "CREATE TABLE `crm`.`customer` (`id` varchar(36));", false, at);
+        DdlScript oms = DdlScript.create(UUID.randomUUID(), TENANT, "oms", "oms.customer", "customer",
+                null, "1.1.0", "V001", "CREATE: CREATE TABLE oms.customer", "MYSQL",
+                "CREATE TABLE `oms`.`customer` (`id` varchar(36));", false, at);
+
+        RenderedExport zip = new DdlSqlHandler(dialectRegistry, GeneratorFixture.generator())
+                .render(new ExportSource(ExportScope.tenant(), List.of(), List.of(), List.of(), List.of(),
+                        List.of(), List.of(crm, oms)), "MYSQL");
+
+        Map<String, String> entries = unzip(zip.bytes());
+        assertThat(entries.keySet()).containsExactly("crm/crm.customer/V001__create.sql",
+                "oms/oms.customer/V001__create.sql", "README.txt");
+        assertThat(entries.get("crm/crm.customer/V001__create.sql")).contains("`crm`.`customer`");
+        assertThat(entries.get("oms/oms.customer/V001__create.sql")).contains("`oms`.`customer`");
     }
 
     @Test
@@ -409,10 +465,11 @@ class DdlMigrationHistoryTest {
                 .render(new ExportSource(ExportScope.tenant(), List.of(), List.of(), List.of(), List.of(),
                         List.of(), List.of(stored)), "POSTGRESQL");
         Map<String, String> entries = unzip(zip.bytes());
-        assertThat(entries).containsKey("V001__alter_customer.sql");
+        assertThat(entries).containsKey("crm/crm.customer/V001__alter.sql");
         assertThat(entries.get("README.txt"))
-                .contains("V001__alter_customer.sql", "[需人工复核]", "requiresReview");
-        assertThat(entries.get("V001__alter_customer.sql")).contains("-- requires-review: HASH 分区数变化");
+                .contains("crm/crm.customer/V001__alter.sql", "[需人工复核]", "requiresReview");
+        assertThat(entries.get("crm/crm.customer/V001__alter.sql"))
+                .contains("-- requires-review: HASH 分区数变化");
     }
 
     @Test

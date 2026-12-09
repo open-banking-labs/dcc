@@ -62,9 +62,11 @@ class ExportRestTest {
 
     @Test
     void ddlJobStoresTheRequestedDialectCode() throws Exception {
+        String application = "export.mysql." + UUID.randomUUID();
         mvc.perform(post("/api/v1/exports")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("type", "DDL", "format", "SQL", "dialect", "MYSQL"))))
+                        .content(json(Map.of("type", "DDL", "format", "SQL", "dialect", "MYSQL",
+                                "applicationCode", application))))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.dialectCode").value("MYSQL"));
 

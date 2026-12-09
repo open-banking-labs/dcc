@@ -99,7 +99,7 @@ public final class ProtocolMapper {
                         .map(item -> new MapUseCase.OmittedCommand(item.fieldCode(), item.reason())).toList();
         return new MapUseCase.Command(request.entityCode(), request.entityVersion(), request.applicationCode(),
                 parse(TargetKind.class, request.targetKind(), "targetKind"), request.targetName(), mappings, omissions,
-                placement(request.placement()));
+                request.dialectCode(), placement(request.placement()));
     }
 
     public GenerateUseCase.Command generateCommand(GenerateRequest request) {

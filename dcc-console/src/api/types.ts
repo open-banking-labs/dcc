@@ -207,6 +207,7 @@ export interface MapRequest {
   targetName: string
   fieldMappings: FieldMappingRequest[]
   omittedFields?: { fieldCode: string; reason: string }[]
+  dialectCode?: string
   placement?: PlacementRequest | null
 }
 

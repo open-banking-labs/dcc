@@ -50,6 +50,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /** Tenant-scoped export use case: catalog, validation, async execution and download guards. */
 class ExportUseCaseTest {
@@ -100,7 +101,7 @@ class ExportUseCaseTest {
                 .extracting(error -> ((DomainException) error).errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThatThrownBy(() -> create(useCase, "DICTIONARY", "MARKDOWN", null, null, null, null))
                 .isInstanceOf(ValidationFailedException.class);
-        assertThat(create(useCase, "DDL", "SQL", null, null, null, "MYSQL").dialectCode())
+        assertThat(create(useCase, "DDL", "SQL", null, "mysql_app", null, "MYSQL").dialectCode())
                 .isEqualTo("MYSQL");
         assertThatThrownBy(() -> create(useCase, "API_DOC", "MARKDOWN", "custom", null, null, null))
                 .isInstanceOf(ValidationFailedException.class);
@@ -140,12 +141,34 @@ class ExportUseCaseTest {
         DeferredExecutor executor = new DeferredExecutor();
         ExportUseCase useCase = useCase(executor, scope -> rendered("api.md"));
 
-        ExportJob job = create(useCase, "DDL", "SQL", null, null, null, "mysql");
+        ExportJob job = create(useCase, "DDL", "SQL", null, "mysql_app", null, "mysql");
 
         assertThat(job.dialectCode()).isEqualTo("MYSQL");
         executor.runAll();
         assertThat(lastDialect.get()).isEqualTo("MYSQL");
         assertThat(useCase.get(job.id()).dialectCode()).isEqualTo("MYSQL");
+    }
+
+    @Test
+    void ddlExportRejectsDialectMismatchAndListsEveryMismatchedTarget() {
+        ExportUseCase useCase = useCase(Runnable::run, scope -> rendered("api.md"));
+        fixture.materializations.save(materialization("mysql_app", "mysql-table", TargetKind.TABLE,
+                "mysql_app.customer", "MYSQL"));
+
+        ValidationFailedException error = catchThrowableOfType(
+                () -> create(useCase, "DDL", "SQL", null, "mysql_app", null, "POSTGRESQL"),
+                ValidationFailedException.class);
+
+        assertThat(error).isNotNull();
+        assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(error.details()).containsEntry("dialect", "POSTGRESQL");
+        assertThat((List<?>) error.details().get("mismatches"))
+                .extracting(item -> ((Map<?, ?>) item).get("target"),
+                        item -> ((Map<?, ?>) item).get("dialect"))
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("mysql_app.customer", "MYSQL"));
+
+        ExportJob job = create(useCase, "DDL", "SQL", null, "mysql_app", null, "MYSQL");
+        assertThat(job.dialectCode()).isEqualTo("MYSQL");
     }
 
     @Test
@@ -343,11 +366,16 @@ class ExportUseCaseTest {
     }
 
     private Materialization materialization(String suffix, TargetKind kind, String targetName) {
+        return materialization("crm", suffix, kind, targetName, Materialization.DEFAULT_DIALECT);
+    }
+
+    private Materialization materialization(String application, String suffix, TargetKind kind,
+                                            String targetName, String dialectCode) {
         List<FieldMapping> mappings = List.of(
                 FieldMapping.of(fixture.idField, "id", null, null, null, Masking.NONE, false),
                 FieldMapping.of(fixture.mobileField, "mobile", 32, null, null, Masking.PARTIAL, false));
         return Materialization.restore(UUID.nameUUIDFromBytes(suffix.getBytes()), fixture.customerCode,
-                SemVer.parse("1.1.0"), new Code("crm"), kind, targetName, mappings, List.of());
+                SemVer.parse("1.1.0"), new Code(application), kind, targetName, mappings, List.of(), null, dialectCode);
     }
 
     private static RenderedExport rendered(String fileName) {

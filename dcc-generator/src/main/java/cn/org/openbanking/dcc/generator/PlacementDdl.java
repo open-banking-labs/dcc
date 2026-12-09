@@ -286,7 +286,8 @@ final class PlacementDdl {
                 partitioning.keyField()));
         Materialization single = Materialization.restore(materialization.id(), materialization.entityCode(),
                 materialization.entityVersion(), materialization.applicationCode(), materialization.targetKind(),
-                table.schema() + "." + table.name(), materialization.fieldMappings(), materialization.omittedFields());
+                table.schema() + "." + table.name(), materialization.fieldMappings(), materialization.omittedFields(),
+                null, materialization.dialectCode());
         GenerationInput one = new GenerationInput(input.entity(), single, input.dictionaries());
         statements.add(generator.generateDdl(one, dialect, clause).content());
         if (partitioning != null) {
