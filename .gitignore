@@ -95,6 +95,7 @@ dcc-cli/dist/
 dcc-data*.db
 dcc-data*.trace.db
 
-# Node / console
+# Node / console (built assets copied into the Spring jar)
 node_modules/
 dcc-console/dist/
+dcc-bootstrap/src/main/resources/static/
