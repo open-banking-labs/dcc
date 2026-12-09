@@ -31,7 +31,9 @@ import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.materialize.MaterializationHasher;
 import cn.org.openbanking.dcc.app.platform.PlatformUseCase;
+import cn.org.openbanking.dcc.app.platform.PlatformUsageRecorder;
 import cn.org.openbanking.dcc.app.platform.PaymentGateway;
+import cn.org.openbanking.dcc.app.platform.UsageRecorder;
 import cn.org.openbanking.dcc.app.publish.PublishUseCase;
 import cn.org.openbanking.dcc.app.search.SearchUseCase;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
@@ -157,8 +159,8 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    public ApplyUseCase applyUseCase(HandlerRegistry<ApplyKindHandler> handlers) {
-        return new ApplyUseCase(handlers);
+    public ApplyUseCase applyUseCase(HandlerRegistry<ApplyKindHandler> handlers, UsageRecorder usage) {
+        return new ApplyUseCase(handlers, usage);
     }
 
     @Bean
@@ -171,8 +173,9 @@ public class UseCaseConfiguration {
     public MapUseCase mapUseCase(EntityRepository entities, DictionaryRepository dictionaries,
                                  MaterializationStore materializations, ArtifactStore artifacts,
                                  TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes,
-                                 DdlScriptUseCase ddlScripts) {
-        return new MapUseCase(entities, dictionaries, materializations, artifacts, tenants, ids, hashes, ddlScripts);
+                                 DdlScriptUseCase ddlScripts, UsageRecorder usage) {
+        return new MapUseCase(entities, dictionaries, materializations, artifacts, tenants, ids, hashes,
+                ddlScripts, usage);
     }
 
     @Bean
@@ -197,8 +200,14 @@ public class UseCaseConfiguration {
     @Bean
     public GenerateUseCase generateUseCase(EntityRepository entities, DictionaryRepository dictionaries,
                                            MaterializationStore materializations, GeneratorPort generator,
-                                           QualityRuleRepository rules, RuleEvaluator evaluator) {
-        return new GenerateUseCase(entities, dictionaries, materializations, generator, rules, evaluator);
+                                           QualityRuleRepository rules, RuleEvaluator evaluator,
+                                           UsageRecorder usage) {
+        return new GenerateUseCase(entities, dictionaries, materializations, generator, rules, evaluator, usage);
+    }
+
+    @Bean
+    public UsageRecorder usageRecorder(TenantProvider tenants, PlatformStore store) {
+        return new PlatformUsageRecorder(tenants, store);
     }
 
     /**
@@ -279,9 +288,9 @@ public class UseCaseConfiguration {
                                        EntityRepository entities, ReferenceCounter references,
                                        ConceptRepository concepts, TenantProvider tenants,
                                        TaskExecutor exportTaskExecutor, DialectRegistry dialects, IdGenerator ids,
-                                       DdlScriptStore ddlScripts) {
+                                       DdlScriptStore ddlScripts, UsageRecorder usage) {
         return new ExportUseCase(jobs, handlers, files, materializations, dictionaries, entities, references,
-                concepts, ids, tenants, exportTaskExecutor, dialects, ddlScripts);
+                concepts, ids, tenants, exportTaskExecutor, dialects, ddlScripts, usage);
     }
 
     @Bean

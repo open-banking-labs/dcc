@@ -13,6 +13,12 @@ public interface PlatformStore {
 
     java.util.Optional<TenantRow> tenant(String code);
 
+    /** Resolves the code of a tenant by its persistence id; empty when the tenant does not exist. */
+    Optional<String> tenantCode(UUID tenantId);
+
+    /** Reads a tenant status by its persistence id; empty when the tenant does not exist. */
+    Optional<String> tenantStatus(UUID tenantId);
+
     void assignPlan(String tenantCode, String planCode);
 
     Optional<Plan> plan(String code);

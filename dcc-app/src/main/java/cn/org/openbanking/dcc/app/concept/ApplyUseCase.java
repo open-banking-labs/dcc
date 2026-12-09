@@ -6,6 +6,7 @@ import cn.org.openbanking.dcc.app.MetadataKind;
 import cn.org.openbanking.dcc.app.kind.ApplyKindHandler;
 import cn.org.openbanking.dcc.app.kind.HandlerRegistry;
 import cn.org.openbanking.dcc.app.kind.KindRegistries;
+import cn.org.openbanking.dcc.app.platform.UsageRecorder;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.model.ChangeKind;
@@ -30,6 +31,7 @@ public class ApplyUseCase {
     }
 
     private final HandlerRegistry<ApplyKindHandler> handlers;
+    private final UsageRecorder usage;
 
     public ApplyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
                         ChangeRequestStore changeRequests) {
@@ -53,7 +55,12 @@ public class ApplyUseCase {
     }
 
     public ApplyUseCase(HandlerRegistry<ApplyKindHandler> handlers) {
+        this(handlers, UsageRecorder.none());
+    }
+
+    public ApplyUseCase(HandlerRegistry<ApplyKindHandler> handlers, UsageRecorder usage) {
         this.handlers = handlers;
+        this.usage = usage;
     }
 
     @Transactional
@@ -70,6 +77,11 @@ public class ApplyUseCase {
         if (command.message() == null || command.message().isBlank()) {
             throw new ValidationFailedException("message is required", "message");
         }
-        return handlers.require(command.kind()).apply(command);
+        Result result = handlers.require(command.kind()).apply(command);
+        // A breaking change only creates a change request; nothing was written, so nothing is metered.
+        if (result != null && result.changeRequestId() == null) {
+            usage.record(UsageRecorder.APPLY);
+        }
+        return result;
     }
 }

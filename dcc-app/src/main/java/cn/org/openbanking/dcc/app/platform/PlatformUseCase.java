@@ -67,7 +67,13 @@ public class PlatformUseCase {
 
     @Transactional(readOnly = true)
     public Map<String, Integer> usage(String tenantCode, String period) {
-        return store.usage(tenantCode, normalize(period));
+        Map<String, Integer> recorded = store.usage(tenantCode, normalize(period));
+        Map<String, Integer> result = new java.util.LinkedHashMap<>();
+        for (String metric : UsageRecorder.METRICS) {
+            result.put(metric, recorded.getOrDefault(metric, 0));
+        }
+        recorded.forEach(result::putIfAbsent);
+        return result;
     }
 
     @Transactional

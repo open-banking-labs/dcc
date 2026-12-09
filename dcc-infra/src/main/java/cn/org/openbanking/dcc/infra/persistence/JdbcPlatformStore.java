@@ -46,6 +46,18 @@ public class JdbcPlatformStore implements PlatformStore {
     }
 
     @Override
+    public Optional<String> tenantCode(UUID tenantId) {
+        return jdbc.query("select code from tenant where id = ?",
+                (rs, rowNum) -> rs.getString("code"), tenantId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<String> tenantStatus(UUID tenantId) {
+        return jdbc.query("select status from tenant where id = ?",
+                (rs, rowNum) -> rs.getString("status"), tenantId).stream().findFirst();
+    }
+
+    @Override
     public void assignPlan(String tenantCode, String planCode) {
         jdbc.update("update tenant set plan_code = ? where code = ?", planCode, tenantCode);
     }

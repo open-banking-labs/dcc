@@ -3,6 +3,7 @@ package cn.org.openbanking.dcc.app.generate;
 import cn.org.openbanking.dcc.app.GeneratedArtifact;
 import cn.org.openbanking.dcc.app.GeneratorPort;
 import cn.org.openbanking.dcc.app.TargetFormat;
+import cn.org.openbanking.dcc.app.platform.UsageRecorder;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryCatalog;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
@@ -39,6 +40,7 @@ public class GenerateUseCase {
     private final GeneratorPort generator;
     private final QualityRuleRepository rules;
     private final RuleEvaluator evaluator;
+    private final UsageRecorder usage;
 
     public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
                            MaterializationStore materializations, GeneratorPort generator) {
@@ -54,15 +56,22 @@ public class GenerateUseCase {
     public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
                            MaterializationStore materializations, GeneratorPort generator,
                            QualityRuleRepository rules, RuleEvaluator evaluator) {
+        this(entities, dictionaries, materializations, generator, rules, evaluator, UsageRecorder.none());
+    }
+
+    public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
+                           MaterializationStore materializations, GeneratorPort generator,
+                           QualityRuleRepository rules, RuleEvaluator evaluator, UsageRecorder usage) {
         this.rules = rules;
         this.evaluator = evaluator;
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.materializations = materializations;
         this.generator = generator;
+        this.usage = usage;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Result execute(Command command) {
         String entityCode = require(command.entityCode(), "entityCode");
         String entityVersion = require(command.entityVersion(), "entityVersion");
@@ -89,8 +98,10 @@ public class GenerateUseCase {
             }
         }
         evaluate(entity, materialization, items);
-        return new Result(entity.code().value() + "@sha256:" + entity.contentHash(),
+        Result result = new Result(entity.code().value() + "@sha256:" + entity.contentHash(),
                 generator.generate(entity, materialization, items, format));
+        usage.record(UsageRecorder.GENERATE);
+        return result;
     }
 
     private void evaluate(LogicalEntity entity, Materialization materialization, List<DictionaryItem> items) {

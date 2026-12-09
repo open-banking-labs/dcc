@@ -2,6 +2,7 @@ package cn.org.openbanking.dcc.app.materialize;
 
 import cn.org.openbanking.dcc.app.IdGenerator;
 import cn.org.openbanking.dcc.app.ddl.DdlScriptUseCase;
+import cn.org.openbanking.dcc.app.platform.UsageRecorder;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
@@ -79,6 +80,7 @@ public class MapUseCase {
     private final IdGenerator ids;
     private final MaterializationHasher hashes;
     private final DdlScriptUseCase ddlScripts;
+    private final UsageRecorder usage;
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants) {
@@ -99,6 +101,12 @@ public class MapUseCase {
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes,
                       DdlScriptUseCase ddlScripts) {
+        this(entities, dictionaries, store, artifacts, tenants, ids, hashes, ddlScripts, UsageRecorder.none());
+    }
+
+    public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
+                      ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes,
+                      DdlScriptUseCase ddlScripts, UsageRecorder usage) {
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.store = store;
@@ -107,6 +115,7 @@ public class MapUseCase {
         this.ids = ids;
         this.hashes = hashes;
         this.ddlScripts = ddlScripts;
+        this.usage = usage;
     }
 
     @Transactional
@@ -182,8 +191,10 @@ public class MapUseCase {
         artifacts.save(cn.org.openbanking.dcc.domain.artifact.Artifact.create(ids.next(), tenants.current(),
                 saved.id(), saved.targetKind(), fingerprint.ref(), fingerprint.contentHash(), Instant.now()));
 
-        return new Result(saved.id().toString(),
+        Result result = new Result(saved.id().toString(),
                 List.of(new Artifact(saved.targetKind().name(), fingerprint.ref(), fingerprint.contentHash())));
+        usage.record(UsageRecorder.MAP);
+        return result;
     }
 
     private FieldMapping mapping(MappingCommand command) {

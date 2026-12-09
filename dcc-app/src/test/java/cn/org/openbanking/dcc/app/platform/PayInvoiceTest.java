@@ -284,6 +284,16 @@ class PayInvoiceTest {
         }
 
         @Override
+        public Optional<String> tenantCode(UUID tenantId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<String> tenantStatus(UUID tenantId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void assignPlan(String tenantCode, String planCode) {
             throw new UnsupportedOperationException();
         }

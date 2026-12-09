@@ -2,6 +2,7 @@ package cn.org.openbanking.dcc.app.export;
 
 import cn.org.openbanking.dcc.app.Enums;
 import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.app.platform.UsageRecorder;
 import cn.org.openbanking.dcc.domain.catalog.Concept;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
@@ -115,6 +116,7 @@ public class ExportUseCase {
     private final TaskExecutor executor;
     private final DialectRegistry dialects;
     private final DdlScriptStore ddlScripts;
+    private final UsageRecorder usage;
 
     public ExportUseCase(ExportJobStore jobs, ExportHandlerRegistry handlers, ExportFileStore files,
                          MaterializationStore materializations, DictionaryRepository dictionaries,
@@ -129,6 +131,15 @@ public class ExportUseCase {
                          EntityRepository entities, ReferenceCounter references, ConceptRepository concepts,
                          IdGenerator ids, TenantProvider tenants, TaskExecutor executor, DialectRegistry dialects,
                          DdlScriptStore ddlScripts) {
+        this(jobs, handlers, files, materializations, dictionaries, entities, references, concepts,
+                ids, tenants, executor, dialects, ddlScripts, UsageRecorder.none());
+    }
+
+    public ExportUseCase(ExportJobStore jobs, ExportHandlerRegistry handlers, ExportFileStore files,
+                         MaterializationStore materializations, DictionaryRepository dictionaries,
+                         EntityRepository entities, ReferenceCounter references, ConceptRepository concepts,
+                         IdGenerator ids, TenantProvider tenants, TaskExecutor executor, DialectRegistry dialects,
+                         DdlScriptStore ddlScripts, UsageRecorder usage) {
         this.jobs = jobs;
         this.handlers = handlers;
         this.files = files;
@@ -142,6 +153,7 @@ public class ExportUseCase {
         this.executor = executor;
         this.dialects = dialects;
         this.ddlScripts = ddlScripts;
+        this.usage = usage;
     }
 
     @Transactional(readOnly = true)
@@ -242,6 +254,8 @@ public class ExportUseCase {
             }
             throw new RateLimitedException(QUEUE_FULL_MESSAGE);
         }
+        // The job was persisted and accepted by the executor; a rejected or failed submission is not metered.
+        usage.record(UsageRecorder.EXPORT);
         return job;
     }
 
