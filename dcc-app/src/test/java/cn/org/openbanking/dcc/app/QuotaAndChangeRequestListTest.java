@@ -3,12 +3,12 @@ package cn.org.openbanking.dcc.app;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.governance.ChangeRequestUseCase;
 import cn.org.openbanking.dcc.app.support.AppFixture;
-import cn.org.openbanking.dcc.domain.governance.ApprovalPendingException;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequest;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestStatus;
 import cn.org.openbanking.dcc.domain.platform.QuotaExceededException;
 import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.ConflictException;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ErrorCode;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
@@ -84,8 +84,9 @@ class QuotaAndChangeRequestListTest {
         assertThat(fixture.entities.hasVersion("customer", "2.0.0")).isTrue();
 
         assertThatThrownBy(() -> useCase.approve(pending.id(), "bob", "again"))
-                .isInstanceOf(ApprovalPendingException.class)
-                .satisfies(error -> assertThat(((DomainException) error).code()).isEqualTo("APPROVAL_PENDING"));
+                .isInstanceOf(ConflictException.class)
+                .satisfies(error -> assertThat(((DomainException) error).errorCode())
+                        .isEqualTo(ErrorCode.CONFLICT));
         assertThat(fixture.entities.versions(fixture.customerCode)).hasSize(2);
         assertThat(audits.get()).isEqualTo(1);
     }
@@ -99,7 +100,8 @@ class QuotaAndChangeRequestListTest {
                 (actor, action, targetType, targetCode, detail) -> { });
 
         assertThatThrownBy(() -> useCase.approve(approved.id(), "bob", "again"))
-                .isInstanceOf(ApprovalPendingException.class);
+                .isInstanceOf(ConflictException.class)
+                .satisfies(error -> assertThat(((DomainException) error).code()).isEqualTo("CONFLICT"));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc.domain.governance;
 
 import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.ConflictException;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -125,7 +126,7 @@ public final class ChangeRequest {
 
     private void requirePending() {
         if (status != ChangeRequestStatus.PENDING) {
-            throw new ApprovalPendingException("Change request is already " + status);
+            throw new ConflictException("Change request is already " + status);
         }
     }
 

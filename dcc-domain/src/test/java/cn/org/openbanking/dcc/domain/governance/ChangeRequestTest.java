@@ -1,6 +1,9 @@
 package cn.org.openbanking.dcc.domain.governance;
 
 import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.ConflictException;
+import cn.org.openbanking.dcc.domain.shared.DomainException;
+import cn.org.openbanking.dcc.domain.shared.ErrorCode;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -41,9 +44,11 @@ class ChangeRequestTest {
         ChangeRequest approved = request().approve("bob", DECIDED);
 
         assertThatThrownBy(() -> approved.reject("carol", DECIDED))
-                .isInstanceOf(ApprovalPendingException.class)
-                .satisfies(error -> assertThat(((ApprovalPendingException) error).code())
-                        .isEqualTo("APPROVAL_PENDING"));
+                .isInstanceOf(ConflictException.class)
+                .satisfies(error -> {
+                    assertThat(((DomainException) error).errorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(((DomainException) error).code()).isEqualTo("CONFLICT");
+                });
     }
 
     private static ChangeRequest request() {

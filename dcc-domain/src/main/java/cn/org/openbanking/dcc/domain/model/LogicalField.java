@@ -6,6 +6,8 @@ import cn.org.openbanking.dcc.domain.shared.NotFoundException;
 import cn.org.openbanking.dcc.domain.shared.Sensitivity;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /** Immutable L2 field value object. Constraints may only be tightened against the dictionary. */
@@ -154,6 +156,40 @@ public final class LogicalField {
 
     public String description() {
         return description;
+    }
+
+    /**
+     * Protocol-neutral definition of this field. A ChangeRequest diff must be self-contained: an
+     * approval may be applied in a later request, after the original apply payload is gone.
+     */
+    public Map<String, Object> definition() {
+        Map<String, Object> definition = new LinkedHashMap<>();
+        definition.put("code", code.value());
+        definition.put("name", name);
+        if (dictionaryCode == null) {
+            definition.put("inlineType", inlineType.name());
+        } else {
+            definition.put("dictionaryCode", dictionaryCode.value());
+        }
+        definition.put("required", required);
+        if (length != null) {
+            definition.put("length", length);
+        }
+        if (precision != null) {
+            definition.put("precision", precision);
+        }
+        if (scale != null) {
+            definition.put("scale", scale);
+        }
+        if (derivedExpression != null) {
+            definition.put("derivedExpression", derivedExpression);
+        }
+        definition.put("identity", identity);
+        definition.put("sensitivity", sensitivity.name());
+        if (description != null) {
+            definition.put("description", description);
+        }
+        return definition;
     }
 
     public String canonical() {

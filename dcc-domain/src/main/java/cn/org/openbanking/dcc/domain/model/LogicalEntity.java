@@ -108,13 +108,24 @@ public final class LogicalEntity {
 
     /** Adding an optional field is a compatible extension and bumps the minor version. */
     public VersionDecision addField(LogicalField field) {
+        return addField(field, null);
+    }
+
+    /**
+     * Adding a required field to a published entity is breaking, so it is only written when the
+     * proposal carried by the change request has been approved.
+     */
+    public VersionDecision addField(LogicalField field, ChangeRequestApproval approval) {
         List<LogicalField> nextFields = new ArrayList<>(fields);
         nextFields.add(field);
         assertUniqueFieldCodes(nextFields);
         assertSingleIdentity(nextFields);
         if (status.isPublished() && field.required()) {
-            throw new BreakingRequiresApprovalException(
-                    "Adding a required field requires an approved ChangeRequest", proposal("ADD_REQUIRED_FIELD", field.code()));
+            ChangeRequestProposal proposal = addFieldProposal(field);
+            if (approval == null || !approval.isApproved(proposal)) {
+                throw new BreakingRequiresApprovalException(
+                        "Adding a required field requires an approved ChangeRequest", proposal);
+            }
         }
         SemVer nextVersion = version.nextMinor();
         LogicalEntity next = new LogicalEntity(id, code, name, conceptCode, description, nextVersion,
@@ -160,17 +171,31 @@ public final class LogicalEntity {
     }
 
     public LogicalEntity withExtends(Code newParent, ModelReferences references) {
+        return withExtends(newParent, references, null);
+    }
+
+    /**
+     * Changing inheritance of a published entity is breaking: the caller must present an approved
+     * proposal, and the applied change is written as a new major version.
+     */
+    public LogicalEntity withExtends(Code newParent, ModelReferences references,
+                                     ChangeRequestApproval approval) {
         if (newParent != null) {
             assertPublishedParent(newParent, references);
             assertNoCycle(code, newParent, references);
         }
         if (status.isPublished()) {
-            throw new BreakingRequiresApprovalException(
-                    "Changing inheritance of a published entity requires an approved ChangeRequest",
-                    proposal("CHANGE_EXTENDS", newParent));
+            ChangeRequestProposal proposal = extendsProposal(newParent);
+            if (approval == null || !approval.isApproved(proposal)) {
+                throw new BreakingRequiresApprovalException(
+                        "Changing inheritance of a published entity requires an approved ChangeRequest",
+                        proposal);
+            }
         }
-        return new LogicalEntity(id, code, name, conceptCode, description, version, status, newParent, fields,
-                computeHash(code, version, newParent, fields));
+        SemVer nextVersion = approval == null ? version : version.nextMajor();
+        LifecycleStatus nextStatus = approval == null ? status : LifecycleStatus.DRAFT;
+        return new LogicalEntity(id, code, name, conceptCode, description, nextVersion, nextStatus, newParent,
+                fields, computeHash(code, nextVersion, newParent, fields));
     }
 
     public UUID id() {
@@ -227,6 +252,24 @@ public final class LogicalEntity {
         diff.put("op", operation);
         if (affectedCode != null) {
             diff.put("fieldCode", affectedCode.value());
+        }
+        return new ChangeRequestProposal(code, version, ChangeKind.BREAKING, diff, "PENDING");
+    }
+
+    /** The diff carries the whole field definition so approval can apply it without the request payload. */
+    private ChangeRequestProposal addFieldProposal(LogicalField field) {
+        Map<String, Object> diff = new LinkedHashMap<>();
+        diff.put("op", "ADD_REQUIRED_FIELD");
+        diff.put("fieldCode", field.code().value());
+        diff.put("field", field.definition());
+        return new ChangeRequestProposal(code, version, ChangeKind.BREAKING, diff, "PENDING");
+    }
+
+    private ChangeRequestProposal extendsProposal(Code newParent) {
+        Map<String, Object> diff = new LinkedHashMap<>();
+        diff.put("op", "CHANGE_EXTENDS");
+        if (newParent != null) {
+            diff.put("parentCode", newParent.value());
         }
         return new ChangeRequestProposal(code, version, ChangeKind.BREAKING, diff, "PENDING");
     }

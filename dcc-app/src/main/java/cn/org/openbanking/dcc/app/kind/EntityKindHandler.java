@@ -117,7 +117,7 @@ public final class EntityKindHandler implements ApplyKindHandler, ValidateKindHa
             try {
                 var decision = current.addField(field);
                 if (decision.kind() == ChangeKind.BREAKING) {
-                    return breaking(proposal(base, "ADD_FIELD", field.code()), cmd.message());
+                    return breaking(proposal(base, "ADD_FIELD", field), cmd.message());
                 }
                 current = decision.entity();
             } catch (BreakingRequiresApprovalException error) {
@@ -138,7 +138,7 @@ public final class EntityKindHandler implements ApplyKindHandler, ValidateKindHa
             return proposal(base, "REMOVE_FIELD", removals.get(0));
         }
         return additions.stream().filter(LogicalField::required).findFirst()
-                .map(field -> proposal(base, "ADD_REQUIRED_FIELD", field.code()))
+                .map(field -> proposal(base, "ADD_REQUIRED_FIELD", field))
                 .orElse(null);
     }
 
@@ -162,6 +162,15 @@ public final class EntityKindHandler implements ApplyKindHandler, ValidateKindHa
         if (fieldCode != null) {
             diff.put("fieldCode", fieldCode.value());
         }
+        return new ChangeRequestProposal(entity.code(), entity.version(), ChangeKind.BREAKING, diff, "PENDING");
+    }
+
+    /** A field addition is only executable if the diff carries the complete field definition. */
+    private static ChangeRequestProposal proposal(LogicalEntity entity, String operation, LogicalField field) {
+        Map<String, Object> diff = new LinkedHashMap<>();
+        diff.put("op", operation);
+        diff.put("fieldCode", field.code().value());
+        diff.put("field", field.definition());
         return new ChangeRequestProposal(entity.code(), entity.version(), ChangeKind.BREAKING, diff, "PENDING");
     }
 

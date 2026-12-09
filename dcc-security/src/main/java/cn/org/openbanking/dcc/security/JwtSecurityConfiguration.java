@@ -48,7 +48,7 @@ public class JwtSecurityConfiguration {
             "/concepts", "/concepts/**",
             "/dictionaries", "/dictionaries/**",
             "/entities", "/entities/**",
-            "/materializations", "/generate", "/impact",
+            "/materializations", "/generate", "/exports", "/exports/**", "/impact",
             "/quality-rules", "/change-requests", "/admin",
             "/assets/**", "/index.html", "/favicon.ico");
 
