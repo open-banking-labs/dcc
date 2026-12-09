@@ -7,6 +7,7 @@ import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationDigest;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.model.LogicalField;
@@ -211,6 +212,8 @@ class PersistenceIntegrationTest {
         assertThat(materializations.exists(new Code("app.mat"), TargetKind.TABLE, "t_customer_mat")).isTrue();
         assertThat(materializations.findById(materialization.id()).orElseThrow().dialectCode())
                 .isEqualTo("MYSQL");
+        assertThat(jdbc.queryForObject("select content_hash from materialization where id = ?",
+                String.class, materialization.id())).isEqualTo(MaterializationDigest.of(materialization));
         assertThat(entities.read(published.code(), published.version()).orElseThrow().status())
                 .isEqualTo(LifecycleStatus.ACTIVE);
     }

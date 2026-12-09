@@ -35,6 +35,9 @@ public class JdbcArtifactStore implements ArtifactStore {
         if (!artifact.tenant().equals(tenant)) {
             throw new ValidationFailedException("Artifact tenant does not match current tenant", "tenant");
         }
+        // One carrier row per materialization: replace instead of accumulating duplicates.
+        jdbc.update("delete from artifact where tenant_id = ? and materialization_id = ?",
+                tenant.value(), artifact.materializationId());
         jdbc.update("insert into artifact (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?)",
                 artifact.id(), tenant.value(), artifact.materializationId(), artifact.kind().name(),
                 artifact.ref(), artifact.contentHash(), Timestamp.from(artifact.createdAt()));

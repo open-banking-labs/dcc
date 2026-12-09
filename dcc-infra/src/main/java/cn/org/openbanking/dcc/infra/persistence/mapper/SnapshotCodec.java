@@ -3,6 +3,7 @@ package cn.org.openbanking.dcc.infra.persistence.mapper;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationDigest;
 import cn.org.openbanking.dcc.domain.materialize.OmittedField;
 import cn.org.openbanking.dcc.domain.materialize.PartitionType;
 import cn.org.openbanking.dcc.domain.materialize.Partitioning;
@@ -12,7 +13,6 @@ import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.model.LogicalField;
 import cn.org.openbanking.dcc.domain.shared.Code;
-import cn.org.openbanking.dcc.domain.shared.ContentHash;
 import cn.org.openbanking.dcc.domain.shared.DataType;
 import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
@@ -126,8 +126,9 @@ public class SnapshotCodec {
         return new TablePlacement(sharding, partitioning);
     }
 
+    /** Kept for callers that only have the stored JSON: the digest is the projection's, not the text's. */
     public String materializationHash(String json) {
-        return ContentHash.sha256(json);
+        return MaterializationDigest.of(readMaterialization(json));
     }
 
     private String write(Object value) {

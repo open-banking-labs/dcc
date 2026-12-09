@@ -6,7 +6,10 @@ import cn.org.openbanking.dcc.app.drift.DriftUseCase.Finding;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.support.AppFixture;
 import cn.org.openbanking.dcc.domain.artifact.Artifact;
+import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
+import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationDigest;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import org.junit.jupiter.api.Test;
@@ -78,6 +81,52 @@ class DriftUseCaseTest {
         assertThat(finding.severity()).isEqualTo("ERROR");
         assertThat(finding.expected()).isEqualTo(mapped.artifacts().get(0).contentHash());
         assertThat(finding.actual()).isEqualTo("sha256:tampered");
+    }
+
+    @Test
+    void hashMismatchWhenMappingLengthChangesWithoutRemapping() {
+        MapUseCase.Result mapped = map();
+        Materialization stored = stored();
+        List<FieldMapping> driftedMappings = stored.fieldMappings().stream()
+                .map(mapping -> mapping.fieldCode().value().equals("customer.mobile")
+                        ? FieldMapping.of(mapping.fieldCode(), mapping.targetField(), 16, null, null,
+                                mapping.masking(), mapping.nullable())
+                        : mapping)
+                .toList();
+        fixture.materializations.update(restore(stored, driftedMappings, stored.dialectCode()));
+
+        List<Finding> findings = drift().execute(new DriftUseCase.Command("crm")).findings();
+
+        assertThat(findings).extracting(Finding::kind).containsExactly("HASH_MISMATCH");
+        assertThat(findings.get(0).expected()).isNotEqualTo(mapped.artifacts().get(0).contentHash());
+        assertThat(findings.get(0).expected()).isEqualTo(MaterializationDigest.of(storedWith(driftedMappings,
+                stored.dialectCode())));
+    }
+
+    @Test
+    void hashMismatchWhenDialectChangesWithoutRemapping() {
+        MapUseCase.Result mapped = map();
+        Materialization stored = stored();
+        fixture.materializations.update(restore(stored, stored.fieldMappings(), "MYSQL"));
+
+        List<Finding> findings = drift().execute(new DriftUseCase.Command("crm")).findings();
+
+        assertThat(findings).extracting(Finding::kind).containsExactly("HASH_MISMATCH");
+        assertThat(findings.get(0).expected()).isNotEqualTo(mapped.artifacts().get(0).contentHash());
+    }
+
+    private Materialization stored() {
+        return fixture.materializations.findByTarget(new Code("crm"), TargetKind.TABLE, "customer").orElseThrow();
+    }
+
+    private Materialization restore(Materialization stored, List<FieldMapping> mappings, String dialect) {
+        return Materialization.restore(stored.id(), stored.entityCode(), stored.entityVersion(),
+                stored.applicationCode(), stored.targetKind(), stored.targetName(), mappings, stored.omittedFields(),
+                stored.placement(), dialect);
+    }
+
+    private Materialization storedWith(List<FieldMapping> mappings, String dialect) {
+        return restore(stored(), mappings, dialect);
     }
 
     @Test

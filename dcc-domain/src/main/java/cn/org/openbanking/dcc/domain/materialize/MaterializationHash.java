@@ -1,10 +1,11 @@
 package cn.org.openbanking.dcc.domain.materialize;
 
-import cn.org.openbanking.dcc.domain.shared.ContentHash;
-
 import java.util.Objects;
 
-/** Pure canonical form shared by mapping and drift detection; no IO, no framework. */
+/**
+ * Compatibility facade over {@link MaterializationDigest}: callers keep the same API while mapping,
+ * artifacts and drift detection share one canonical hash.
+ */
 public final class MaterializationHash {
 
     public record Fingerprint(String ref, String contentHash) {
@@ -14,8 +15,6 @@ public final class MaterializationHash {
     public static Fingerprint of(Materialization materialization) {
         Objects.requireNonNull(materialization, "materialization");
         String ref = materialization.applicationCode().value() + "." + materialization.targetName();
-        String canonical = materialization.id() + "|" + ref + "|"
-                + materialization.fieldMappings().stream().map(FieldMapping::targetField).sorted().toList();
-        return new Fingerprint(ref, "sha256:" + ContentHash.sha256(canonical));
+        return new Fingerprint(ref, MaterializationDigest.of(materialization));
     }
 }

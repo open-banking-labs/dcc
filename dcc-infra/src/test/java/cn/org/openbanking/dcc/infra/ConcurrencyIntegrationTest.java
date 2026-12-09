@@ -1,9 +1,19 @@
 package cn.org.openbanking.dcc.infra;
 
+import cn.org.openbanking.dcc.domain.artifact.Artifact;
+import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
+import cn.org.openbanking.dcc.domain.materialize.Masking;
+import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationDigest;
+import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.platform.QuotaExceededException;
+import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.SemVer;
 import cn.org.openbanking.dcc.domain.shared.TenantId;
 import cn.org.openbanking.dcc.infra.PersistenceTestApplication.FixedTenantProvider;
+import cn.org.openbanking.dcc.infra.persistence.JdbcArtifactStore;
 import cn.org.openbanking.dcc.infra.persistence.JdbcQuotaGuard;
+import cn.org.openbanking.dcc.infra.persistence.JpaMaterializationRepository;
 import cn.org.openbanking.dcc.infra.persistence.entity.LogicalEntityRow;
 import cn.org.openbanking.dcc.infra.persistence.repo.LogicalEntityJpaRepository;
 import jakarta.persistence.OptimisticLockException;
@@ -15,6 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -30,6 +41,83 @@ class ConcurrencyIntegrationTest {
     @Autowired private JdbcQuotaGuard guard;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private FixedTenantProvider tenants;
+    @Autowired private JpaMaterializationRepository materializations;
+    @Autowired private JdbcArtifactStore artifacts;
+
+    @Test
+    void concurrentMaterializationUpgradesConflictAndKeepOneCarrier() throws Exception {
+        tenants.set(TENANT_A);
+        Code application = new Code("crm");
+        String targetName = "concurrent_" + UUID.randomUUID().toString().substring(0, 8);
+        Materialization seed = Materialization.restore(UUID.randomUUID(), new Code("customer"),
+                SemVer.parse("1.1.0"), application, TargetKind.TABLE, targetName,
+                List.of(FieldMapping.of(new Code("customer.id"), "id", null, null, null, Masking.NONE, false)),
+                List.of(), null, "POSTGRESQL");
+        materializations.save(seed);
+        artifacts.save(Artifact.create(UUID.randomUUID(), tenants.current(), seed.id(), TargetKind.TABLE,
+                application.value() + "." + targetName, MaterializationDigest.of(seed), Instant.now()));
+
+        CountDownLatch bothRead = new CountDownLatch(2);
+        CountDownLatch newerCommitted = new CountDownLatch(1);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Object olderOutcome;
+        Object newerOutcome;
+        try {
+            Future<Object> older = pool.submit(() -> transaction.execute(status -> {
+                Materialization previous = requireTarget(application, targetName);
+                bothRead.countDown();
+                await(newerCommitted);
+                return upgrade(previous, "1.2.0");
+            }));
+            Future<Object> newer = pool.submit(() -> {
+                try {
+                    return transaction.execute(status -> {
+                        Materialization previous = requireTarget(application, targetName);
+                        bothRead.countDown();
+                        await(bothRead);
+                        return upgrade(previous, "1.3.0");
+                    });
+                } finally {
+                    newerCommitted.countDown();
+                }
+            });
+            olderOutcome = result(older);
+            newerOutcome = result(newer);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(newerOutcome).isEqualTo("1.3.0");
+        assertThat(olderOutcome).isInstanceOf(Throwable.class);
+        Throwable conflict = (Throwable) olderOutcome;
+        assertThat(conflict).isInstanceOfAny(OptimisticLockingFailureException.class, OptimisticLockException.class);
+        assertThat(isOptimisticLock(conflict)).isTrue();
+        assertThat(jdbc.queryForObject("select entity_version from materialization where id = ?",
+                String.class, seed.id())).isEqualTo("1.3.0");
+        assertThat(jdbc.queryForObject("select row_version from materialization where id = ?",
+                Long.class, seed.id())).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("select count(*) from artifact where materialization_id = ?",
+                Integer.class, seed.id())).isEqualTo(1);
+        Materialization persisted = materializations.findById(seed.id()).orElseThrow();
+        assertThat(jdbc.queryForObject("select content_hash from artifact where materialization_id = ?",
+                String.class, seed.id())).isEqualTo(MaterializationDigest.of(persisted));
+    }
+
+    private Materialization requireTarget(Code application, String targetName) {
+        return materializations.findByTarget(application, TargetKind.TABLE, targetName).orElseThrow();
+    }
+
+    private Object upgrade(Materialization previous, String entityVersion) {
+        Materialization upgraded = Materialization.restore(previous.id(), previous.entityCode(),
+                SemVer.parse(entityVersion), previous.applicationCode(), previous.targetKind(), previous.targetName(),
+                previous.fieldMappings(), previous.omittedFields(), previous.placement(), previous.dialectCode());
+        Materialization saved = materializations.update(upgraded);
+        artifacts.save(Artifact.create(UUID.randomUUID(), tenants.current(), saved.id(), saved.targetKind(),
+                saved.applicationCode().value() + "." + saved.targetName(), MaterializationDigest.of(saved),
+                Instant.now()));
+        return saved.entityVersion().toString();
+    }
 
     @Test
     void concurrentSavesOfSameRowRaiseOptimisticLockException() throws Exception {

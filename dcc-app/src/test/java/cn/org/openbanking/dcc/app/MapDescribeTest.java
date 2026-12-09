@@ -6,6 +6,7 @@ import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.support.AppFixture;
 import cn.org.openbanking.dcc.domain.artifact.Artifact;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationDigest;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
@@ -54,6 +55,8 @@ class MapDescribeTest {
         Artifact row = rows.get(0);
         assertThat(row.materializationId().toString()).isEqualTo(result.materializationId());
         assertThat(row.contentHash()).isEqualTo(result.artifacts().get(0).contentHash());
+        assertThat(row.contentHash()).isEqualTo(MaterializationDigest.of(
+                fixture.materializations.findById(UUID.fromString(result.materializationId())).orElseThrow()));
         assertThat(row.kind()).isEqualTo(TargetKind.TABLE);
         assertThat(row.ref()).isEqualTo("crm.customer");
         assertThat(row.tenant()).isEqualTo(fixture.tenants.current());

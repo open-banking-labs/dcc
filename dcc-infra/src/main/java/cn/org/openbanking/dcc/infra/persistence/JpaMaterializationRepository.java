@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc.infra.persistence;
 
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationDigest;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.Code;
@@ -36,6 +37,7 @@ public class JpaMaterializationRepository implements MaterializationStore {
     }
 
     @Override
+    @Transactional
     public Materialization update(Materialization materialization) {
         return save(materialization);
     }
@@ -72,12 +74,13 @@ public class JpaMaterializationRepository implements MaterializationStore {
     public Materialization save(Materialization materialization) {
         UUID tenantId = tenants.current().value();
         String json = codec.writeMaterialization(materialization);
+        String contentHash = MaterializationDigest.of(materialization);
         MaterializationEntity row = rows.findByIdAndTenantId(materialization.id(), tenantId).orElse(null);
         if (row == null) {
             row = new MaterializationEntity(materialization.id(), tenantId,
                     materialization.entityCode().value(), materialization.entityVersion().toString(),
                     materialization.applicationCode().value(), materialization.targetKind().name(),
-                    materialization.targetName(), json, codec.materializationHash(json));
+                    materialization.targetName(), json, contentHash);
         } else {
             row.setEntityCode(materialization.entityCode().value());
             row.setEntityVersion(materialization.entityVersion().toString());
@@ -85,8 +88,9 @@ public class JpaMaterializationRepository implements MaterializationStore {
             row.setTargetKind(materialization.targetKind().name());
             row.setTargetName(materialization.targetName());
             row.setContent(json);
-            row.setContentHash(codec.materializationHash(json));
+            row.setContentHash(contentHash);
         }
+        // The @Version column makes a stale read-modify-write fail here instead of overwriting.
         rows.saveAndFlush(row);
         return materialization;
     }
