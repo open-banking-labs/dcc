@@ -10,6 +10,7 @@ import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationHash;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.OmittedField;
+import cn.org.openbanking.dcc.domain.materialize.TablePlacement;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
@@ -40,13 +41,27 @@ public class MapUseCase {
 
     public record Command(String entityCode, String entityVersion, String applicationCode, TargetKind targetKind,
                           String targetName, List<MappingCommand> fieldMappings,
-                          List<OmittedCommand> omittedFields, String dialectCode) {
+                          List<OmittedCommand> omittedFields, String dialectCode, TablePlacement placement) {
 
         public Command(String entityCode, String entityVersion, String applicationCode, TargetKind targetKind,
                        String targetName, List<MappingCommand> fieldMappings,
                        List<OmittedCommand> omittedFields) {
             this(entityCode, entityVersion, applicationCode, targetKind, targetName, fieldMappings, omittedFields,
-                    DEFAULT_DIALECT);
+                    DEFAULT_DIALECT, null);
+        }
+
+        public Command(String entityCode, String entityVersion, String applicationCode, TargetKind targetKind,
+                       String targetName, List<MappingCommand> fieldMappings,
+                       List<OmittedCommand> omittedFields, TablePlacement placement) {
+            this(entityCode, entityVersion, applicationCode, targetKind, targetName, fieldMappings, omittedFields,
+                    DEFAULT_DIALECT, placement);
+        }
+
+        public Command(String entityCode, String entityVersion, String applicationCode, TargetKind targetKind,
+                       String targetName, List<MappingCommand> fieldMappings,
+                       List<OmittedCommand> omittedFields, String dialectCode) {
+            this(entityCode, entityVersion, applicationCode, targetKind, targetName, fieldMappings, omittedFields,
+                    dialectCode, null);
         }
     }
 
@@ -136,12 +151,12 @@ public class MapUseCase {
                         application, command.targetKind(), command.targetName());
             }
             saved = Materialization.upgrade(previous.id(), entityCode, version, application,
-                    command.targetKind(), command.targetName(), mappings, omissions,
+                    command.targetKind(), command.targetName(), mappings, omissions, command.placement(),
                     (code, entityVersion) -> entities.find(code, entityVersion));
             saved = store.update(saved);
         } else {
             Materialization materialization = Materialization.create(ids.next(), entityCode, version, application,
-                    command.targetKind(), command.targetName(), mappings, omissions,
+                    command.targetKind(), command.targetName(), mappings, omissions, command.placement(),
                     (code, entityVersion) -> entities.find(code, entityVersion), store);
             saved = store.save(materialization);
         }

@@ -2,4 +2,4 @@
 CREATE TABLE [(${qualified})] (
 [(${columns})][# th:if="${primaryKey}"],
   PRIMARY KEY ([(${primaryKey})])[/]
-)[(${tableSuffix})];
+)[(${tableSuffix})][(${partitionClause})];

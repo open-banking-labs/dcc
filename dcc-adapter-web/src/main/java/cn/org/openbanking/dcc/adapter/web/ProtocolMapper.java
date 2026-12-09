@@ -32,12 +32,20 @@ import cn.org.openbanking.dcc.client.ImpactResponse;
 import cn.org.openbanking.dcc.client.ListResponse;
 import cn.org.openbanking.dcc.client.MapRequest;
 import cn.org.openbanking.dcc.client.MapResponse;
+import cn.org.openbanking.dcc.client.PartitioningRequest;
+import cn.org.openbanking.dcc.client.PlacementRequest;
 import cn.org.openbanking.dcc.client.SearchResponse;
+import cn.org.openbanking.dcc.client.ShardingRequest;
 import cn.org.openbanking.dcc.client.ValidateResponse;
 import cn.org.openbanking.dcc.domain.ddl.DdlScript;
 import cn.org.openbanking.dcc.domain.export.ExportJob;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
+import cn.org.openbanking.dcc.domain.materialize.PartitionType;
+import cn.org.openbanking.dcc.domain.materialize.Partitioning;
+import cn.org.openbanking.dcc.domain.materialize.Sharding;
+import cn.org.openbanking.dcc.domain.materialize.TablePlacement;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
+import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -90,7 +98,8 @@ public final class ProtocolMapper {
                 : request.omittedFields().stream()
                         .map(item -> new MapUseCase.OmittedCommand(item.fieldCode(), item.reason())).toList();
         return new MapUseCase.Command(request.entityCode(), request.entityVersion(), request.applicationCode(),
-                parse(TargetKind.class, request.targetKind(), "targetKind"), request.targetName(), mappings, omissions);
+                parse(TargetKind.class, request.targetKind(), "targetKind"), request.targetName(), mappings, omissions,
+                placement(request.placement()));
     }
 
     public GenerateUseCase.Command generateCommand(GenerateRequest request) {
@@ -144,7 +153,7 @@ public final class ProtocolMapper {
             List<ListUseCase.MaterializationView> materializations) {
         List<ListResponse.Materialization> rows = materializations.stream()
                 .map(item -> new ListResponse.Materialization(item.id(), item.entityCode(), item.entityVersion(),
-                        item.applicationCode(), item.targetKind(), item.targetName()))
+                        item.applicationCode(), item.targetKind(), item.targetName(), placement(item.placement())))
                 .toList();
         return new ListResponse<>(rows, rows);
     }
@@ -263,6 +272,50 @@ public final class ProtocolMapper {
                         .map(value -> new DescribeResponse.EnumValue(value.code(), value.label()))
                         .toList(),
                 ref.sensitivity(), ref.status());
+    }
+
+    private static TablePlacement placement(PlacementRequest request) {
+        if (request == null) {
+            return null;
+        }
+        ShardingRequest sharding = request.sharding();
+        PartitioningRequest partitioning = request.partitioning();
+        Sharding shard = sharding == null ? null : new Sharding(count(sharding.databaseCount(),
+                "placement.sharding.databaseCount"), count(sharding.tableCountPerDatabase(),
+                "placement.sharding.tableCountPerDatabase"), new Code(require(sharding.keyField(),
+                "placement.sharding.keyField")), sharding.namePattern());
+        Partitioning partition = partitioning == null ? null : new Partitioning(
+                new Code(require(partitioning.keyField(), "placement.partitioning.keyField")),
+                parse(PartitionType.class, partitioning.type(), "placement.partitioning.type"),
+                partitioning.count(), partitioning.interval(), partitioning.values());
+        return new TablePlacement(shard, partition);
+    }
+
+    private static PlacementRequest placement(TablePlacement placement) {
+        if (placement == null) {
+            return null;
+        }
+        Sharding shard = placement.sharding();
+        Partitioning partition = placement.partitioning();
+        return new PlacementRequest(
+                shard == null ? null : new ShardingRequest(shard.databaseCount(), shard.tableCountPerDatabase(),
+                        shard.keyField().value(), shard.namePattern()),
+                partition == null ? null : new PartitioningRequest(partition.keyField().value(),
+                        partition.type().name(), partition.count(), partition.interval(), partition.values()));
+    }
+
+    private static int count(Integer value, String path) {
+        if (value == null) {
+            throw new ValidationFailedException(path + " is required", path);
+        }
+        return value;
+    }
+
+    private static String require(String value, String path) {
+        if (value == null || value.isBlank()) {
+            throw new ValidationFailedException(path + " is required", path);
+        }
+        return value.trim();
     }
 
     private MapUseCase.MappingCommand mapping(FieldMappingRequest request) {

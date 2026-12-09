@@ -4,6 +4,10 @@ import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.OmittedField;
+import cn.org.openbanking.dcc.domain.materialize.PartitionType;
+import cn.org.openbanking.dcc.domain.materialize.Partitioning;
+import cn.org.openbanking.dcc.domain.materialize.Sharding;
+import cn.org.openbanking.dcc.domain.materialize.TablePlacement;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.model.LogicalField;
@@ -69,8 +73,22 @@ public class SnapshotCodec {
         MaterializationSnapshot snapshot = new MaterializationSnapshot(SCHEMA_VERSION, materialization.id(),
                 materialization.entityCode().value(), materialization.entityVersion().toString(),
                 materialization.applicationCode().value(), materialization.targetKind().name(),
-                materialization.targetName(), mappings, omissions);
+                materialization.targetName(), mappings, omissions, placement(materialization.placement()));
         return write(snapshot);
+    }
+
+    private static PlacementSnapshot placement(TablePlacement placement) {
+        if (placement == null) {
+            return null;
+        }
+        Sharding sharding = placement.sharding();
+        Partitioning partitioning = placement.partitioning();
+        return new PlacementSnapshot(
+                sharding == null ? null : new ShardingSnapshot(sharding.databaseCount(),
+                        sharding.tableCountPerDatabase(), sharding.keyField().value(), sharding.namePattern()),
+                partitioning == null ? null : new PartitioningSnapshot(partitioning.keyField().value(),
+                        partitioning.type().name(), partitioning.count(), partitioning.interval(),
+                        partitioning.values()));
     }
 
     public Materialization readMaterialization(String json) {
@@ -89,7 +107,22 @@ public class SnapshotCodec {
                 .toList();
         return Materialization.restore(snapshot.id(), new Code(snapshot.entityCode()),
                 SemVer.parse(snapshot.entityVersion()), new Code(snapshot.applicationCode()),
-                TargetKind.valueOf(snapshot.targetKind()), snapshot.targetName(), mappings, omissions);
+                TargetKind.valueOf(snapshot.targetKind()), snapshot.targetName(), mappings, omissions,
+                placement(snapshot.placement()));
+    }
+
+    private static TablePlacement placement(PlacementSnapshot snapshot) {
+        if (snapshot == null) {
+            return null;
+        }
+        Sharding sharding = snapshot.sharding() == null ? null : new Sharding(snapshot.sharding().databaseCount(),
+                snapshot.sharding().tableCountPerDatabase(), new Code(snapshot.sharding().keyField()),
+                snapshot.sharding().namePattern());
+        Partitioning partitioning = snapshot.partitioning() == null ? null : new Partitioning(
+                new Code(snapshot.partitioning().keyField()),
+                PartitionType.valueOf(snapshot.partitioning().type()), snapshot.partitioning().count(),
+                snapshot.partitioning().interval(), snapshot.partitioning().values());
+        return new TablePlacement(sharding, partitioning);
     }
 
     public String materializationHash(String json) {
@@ -132,7 +165,19 @@ public class SnapshotCodec {
 
     public record MaterializationSnapshot(int schemaVersion, UUID id, String entityCode, String entityVersion,
                                           String applicationCode, String targetKind, String targetName,
-                                          List<MappingSnapshot> fieldMappings, List<OmittedSnapshot> omittedFields) {
+                                          List<MappingSnapshot> fieldMappings, List<OmittedSnapshot> omittedFields,
+                                          PlacementSnapshot placement) {
+    }
+
+    public record PlacementSnapshot(ShardingSnapshot sharding, PartitioningSnapshot partitioning) {
+    }
+
+    public record ShardingSnapshot(int databaseCount, int tableCountPerDatabase, String keyField,
+                                   String namePattern) {
+    }
+
+    public record PartitioningSnapshot(String keyField, String type, Integer count, String interval,
+                                       List<String> values) {
     }
 
     public record MappingSnapshot(String fieldCode, String targetField, Integer length, Integer precision,

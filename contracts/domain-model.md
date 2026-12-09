@@ -127,6 +127,7 @@
 | `targetName` | string | 是 | 表名 / 接口 code / 主题名 |
 | `fieldMappings` | FieldMapping[] | 是 | |
 | `omittedFields` | object[] | 否 | `{fieldCode, reason}` |
+| `placement` | TablePlacement | 否 | 分片/分区；为空表示单个物理表 |
 
 不变量：
 
@@ -152,6 +153,23 @@
 - 目标约束不得比实体字段更窄：`length` 只能 ≥，`precision` 只能 ≥，`scale` 只能 ≥（目标要能容纳字段的全部小数位）。
 - 敏感字段必须配置非 `NONE` 的 `masking`，否则校验失败。
 - `required=true` 的字段，`nullable` 必须为 `false`。
+
+### 3.3 TablePlacement（可选值对象）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `Sharding.databaseCount` / `tableCountPerDatabase` | int | 均 ≥1；按索引生成 `databaseCount × tableCountPerDatabase` 张物理表 |
+| `Sharding.keyField` | string | 必须存在于实体字段且已映射 |
+| `Sharding.namePattern` | string | 默认 `{base}_{db}_{table}`，支持 `{base}` / `{db}` / `{table}` |
+| `Partitioning.keyField` | string | 同上；按方言生成原生分区 |
+| `Partitioning.type` | enum | `HASH` / `RANGE` / `LIST` |
+| `Partitioning.count` / `interval` / `values` | int / string / string[] | HASH 需 `count`，RANGE 需 `interval`，LIST 需 `values` |
+
+不变量：
+
+- 无分片时物理表名等于 `targetName`；有分片时按 `namePattern` 展开，数据库名为 `<schema>_<db>`。
+- 首次物化生成全部分片/分区；分片数只增不减，新增时只生成新增物理表。
+- HASH 分区数变化、key/pattern 变化、RANGE 边界改写与 LIST 值变化均需人工迁移，返回 `VALIDATION_FAILED`。
 
 ## 4. L4 技术载体
 

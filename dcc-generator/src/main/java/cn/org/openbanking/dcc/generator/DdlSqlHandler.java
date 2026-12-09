@@ -50,7 +50,9 @@ public final class DdlSqlHandler implements ExportHandler {
             sql.append("-- model@sha256:").append(entity.code().value()).append('@')
                     .append(entity.contentHash()).append('\n');
             GenerationInput input = new GenerationInput(entity, artifact.materialization(), artifact.dictionaries());
-            sql.append(generator.generate(input, Format.DDL, dialect).content()).append('\n');
+            for (String statement : PlacementDdl.create(generator, input, dialect)) {
+                sql.append(statement).append('\n');
+            }
         }
         return ExportViews.text("ddl.sql", sql.toString());
     }

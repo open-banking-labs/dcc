@@ -8,5 +8,11 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MapRequest(String entityCode, String entityVersion, String applicationCode, String targetKind,
                          String targetName, List<FieldMappingRequest> fieldMappings,
-                         List<OmittedFieldRequest> omittedFields) {
+                         List<OmittedFieldRequest> omittedFields, PlacementRequest placement) {
+
+    public MapRequest(String entityCode, String entityVersion, String applicationCode, String targetKind,
+                      String targetName, List<FieldMappingRequest> fieldMappings,
+                      List<OmittedFieldRequest> omittedFields) {
+        this(entityCode, entityVersion, applicationCode, targetKind, targetName, fieldMappings, omittedFields, null);
+    }
 }

@@ -1,8 +1,13 @@
 package cn.org.openbanking.dcc.generator.dialect;
 
 import cn.org.openbanking.dcc.domain.export.SqlDialect;
+import cn.org.openbanking.dcc.domain.materialize.PartitionType;
+import cn.org.openbanking.dcc.domain.materialize.Partitioning;
 import cn.org.openbanking.dcc.domain.shared.DataType;
+import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 /** Oracle conventions: VARCHAR2, NUMBER, CHAR(36) UUIDs and CLOB JSON. */
 @Component
@@ -45,6 +50,21 @@ public final class OracleDialect implements SqlDialect {
     @Override
     public String tableSuffix(String schema, String table) {
         return "";
+    }
+
+    @Override
+    public String partitionClause(Partitioning partitioning, String column) {
+        if (partitioning.type() != PartitionType.HASH) {
+            throw new ValidationFailedException("Oracle RANGE/LIST 分区需人工迁移（manual migration）",
+                    "placement.partitioning.type");
+        }
+        return "PARTITION BY HASH (" + quote(column) + ") PARTITIONS " + partitioning.count();
+    }
+
+    @Override
+    public List<String> createPartitions(String qualifiedTable, String baseTable, Partitioning partitioning,
+                                         String column) {
+        return List.of();
     }
 
     @Override

@@ -36,17 +36,21 @@ public final class DdlScriptRendererImpl implements DdlScriptRenderer {
     @Override
     public Rendered renderCreate(LogicalEntity entity, Materialization materialization, String dialectCode) {
         SqlDialect dialect = dialects.require(dialectCode);
-        String sql = generator.generateDdl(input(entity, materialization), dialect).content();
-        String description = "CREATE TABLE " + qualified(materialization);
-        return new Rendered(sql, description);
+        List<String> statements = PlacementDdl.create(generator, input(entity, materialization), dialect);
+        String description = materialization.placement() == null
+                ? "CREATE TABLE " + qualified(materialization)
+                : "CREATE TABLE " + materialization.targetName() + " (" + statements.size() + " physical objects)";
+        return new Rendered(String.join("\n", statements), description);
     }
 
     @Override
     public Rendered renderAlter(LogicalEntity from, Materialization previous, LogicalEntity to,
                                 Materialization next, String dialectCode) {
         SqlDialect dialect = dialects.require(dialectCode);
-        List<ArtifactField> before = input(from, previous).fields();
-        List<ArtifactField> after = input(to, next).fields();
+        GenerationInput beforeInput = input(from, previous);
+        GenerationInput afterInput = input(to, next);
+        List<ArtifactField> before = beforeInput.fields();
+        List<ArtifactField> after = afterInput.fields();
         String table = qualified(next);
         String oldKey = primaryKey(before);
         String newKey = primaryKey(after);
@@ -59,7 +63,7 @@ public final class DdlScriptRendererImpl implements DdlScriptRenderer {
 
         Map<String, ArtifactField> oldColumns = byTarget(before);
         Map<String, ArtifactField> newColumns = byTarget(after);
-        List<String> statements = new ArrayList<>();
+        List<String> statements = new ArrayList<>(PlacementDdl.alter(generator, beforeInput, afterInput, dialect));
         for (ArtifactField field : after) {
             ArtifactField old = oldColumns.get(field.targetField());
             if (old == null) {

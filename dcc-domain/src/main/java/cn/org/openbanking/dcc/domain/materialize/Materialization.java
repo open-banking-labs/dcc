@@ -27,10 +27,11 @@ public final class Materialization {
     private final String targetName;
     private final List<FieldMapping> fieldMappings;
     private final List<OmittedField> omittedFields;
+    private final TablePlacement placement;
 
     private Materialization(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                             TargetKind targetKind, String targetName, List<FieldMapping> fieldMappings,
-                            List<OmittedField> omittedFields) {
+                            List<OmittedField> omittedFields, TablePlacement placement) {
         this.id = Objects.requireNonNull(id, "id");
         this.entityCode = Objects.requireNonNull(entityCode, "entityCode");
         this.entityVersion = Objects.requireNonNull(entityVersion, "entityVersion");
@@ -39,11 +40,21 @@ public final class Materialization {
         this.targetName = Objects.requireNonNull(targetName, "targetName");
         this.fieldMappings = List.copyOf(fieldMappings);
         this.omittedFields = List.copyOf(omittedFields);
+        this.placement = placement;
     }
 
     public static Materialization create(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                                          TargetKind targetKind, String targetName,
                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                         EntityReader entities, MaterializationRepository repository) {
+        return create(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, null, entities, repository);
+    }
+
+    public static Materialization create(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                         TargetKind targetKind, String targetName,
+                                         List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                         TablePlacement placement,
                                          EntityReader entities, MaterializationRepository repository) {
         if (id == null || entityCode == null || entityVersion == null || applicationCode == null
                 || targetKind == null || entities == null || repository == null) {
@@ -57,7 +68,7 @@ public final class Materialization {
             throw new TargetDuplicateException(applicationCode, targetKind, targetName);
         }
         return validated(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                fieldMappings, omittedFields, entities);
+                fieldMappings, omittedFields, placement, entities);
     }
 
     /**
@@ -68,14 +79,22 @@ public final class Materialization {
                                           TargetKind targetKind, String targetName,
                                           List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
                                           EntityReader entities) {
+        return upgrade(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, null, entities);
+    }
+
+    public static Materialization upgrade(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                          TargetKind targetKind, String targetName,
+                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                          TablePlacement placement, EntityReader entities) {
         return validated(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                fieldMappings, omittedFields, entities);
+                fieldMappings, omittedFields, placement, entities);
     }
 
     private static Materialization validated(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                                              TargetKind targetKind, String targetName,
                                              List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
-                                             EntityReader entities) {
+                                             TablePlacement placement, EntityReader entities) {
         if (id == null || entityCode == null || entityVersion == null || applicationCode == null
                 || targetKind == null || entities == null) {
             throw new ValidationFailedException("Materialization requires an identity, entity, target and ports",
@@ -137,20 +156,50 @@ public final class Materialization {
             }
         }
         return new Materialization(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
-                mappings, omissions);
+                mappings, omissions, validatedPlacement(placement, available, mappedCodes));
+    }
+
+    private static TablePlacement validatedPlacement(TablePlacement placement, Map<String, LogicalField> available,
+                                                     Set<String> mappedCodes) {
+        if (placement == null) {
+            return null;
+        }
+        requirePlacementKey(placement.sharding() == null ? null : placement.sharding().keyField(),
+                available, mappedCodes, "placement.sharding.keyField");
+        requirePlacementKey(placement.partitioning() == null ? null : placement.partitioning().keyField(),
+                available, mappedCodes, "placement.partitioning.keyField");
+        return placement;
+    }
+
+    private static void requirePlacementKey(Code fieldCode, Map<String, LogicalField> available,
+                                            Set<String> mappedCodes, String path) {
+        if (fieldCode == null) {
+            return;
+        }
+        if (!available.containsKey(fieldCode.value()) || !mappedCodes.contains(fieldCode.value())) {
+            throw new ValidationFailedException("Placement key field is not mapped: " + fieldCode.value(), path);
+        }
     }
 
     /** Reconstitutes a stored projection without re-running target uniqueness or publication checks. */
     public static Materialization restore(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
                                           TargetKind targetKind, String targetName,
                                           List<FieldMapping> fieldMappings, List<OmittedField> omittedFields) {
+        return restore(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, null);
+    }
+
+    public static Materialization restore(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                          TargetKind targetKind, String targetName,
+                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                          TablePlacement placement) {
         if (id == null || entityCode == null || entityVersion == null || applicationCode == null
                 || targetKind == null || targetName == null || targetName.isBlank()) {
             throw new ValidationFailedException("Materialization snapshot is incomplete", "materialization");
         }
         return new Materialization(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
                 fieldMappings == null ? List.of() : fieldMappings,
-                omittedFields == null ? List.of() : omittedFields);
+                omittedFields == null ? List.of() : omittedFields, placement);
     }
 
     public UUID id() {
@@ -183,6 +232,10 @@ public final class Materialization {
 
     public List<OmittedField> omittedFields() {
         return omittedFields;
+    }
+
+    public TablePlacement placement() {
+        return placement;
     }
 
     public boolean maps(Code fieldCode) {

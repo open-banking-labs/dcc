@@ -22,6 +22,9 @@ import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
+import cn.org.openbanking.dcc.domain.materialize.Partitioning;
+import cn.org.openbanking.dcc.domain.materialize.Sharding;
+import cn.org.openbanking.dcc.domain.materialize.TablePlacement;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.DictionaryConstraint;
 import cn.org.openbanking.dcc.domain.model.EntityView;
@@ -221,6 +224,145 @@ class DdlMigrationHistoryTest {
         assertThat(error.getMessage()).contains("manual migration");
     }
 
+    @Test
+    void shardedCreateRendersAllPhysicalTables() throws Exception {
+        entities.save(version("1.1.0", false));
+
+        useCase().execute(command("1.1.0", false, "POSTGRESQL", sharded(2, 2)));
+
+        List<DdlScript> history = scripts.findAll();
+        assertThat(history).hasSize(1);
+        String sql = history.get(0).script();
+        assertThat(count(sql, "CREATE TABLE")).isEqualTo(4);
+        assertThat(sql).contains("\"crm_0\".\"customer_0_0\"", "\"crm_0\".\"customer_0_1\"",
+                "\"crm_1\".\"customer_1_0\"", "\"crm_1\".\"customer_1_1\"");
+
+        RenderedExport zip = new DdlSqlHandler(dialectRegistry, GeneratorFixture.generator())
+                .render(new ExportSource(ExportScope.tenant(), List.of(), List.of(), List.of(), List.of(),
+                        List.of(), history), "POSTGRESQL");
+        assertThat(unzip(zip.bytes()).get("V001__create_customer.sql")).isEqualTo(sql);
+    }
+
+    @Test
+    void mysqlAndPostgresHashPartitionsUseNativeSyntax() {
+        LogicalEntity entity = version("1.1.0", false);
+        Materialization target = restored(entity.version(), "1.1.0",
+                new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 4)));
+        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry,
+                dictionaries);
+
+        String mysql = renderer.renderCreate(entity, target, "MYSQL").script();
+        String postgres = renderer.renderCreate(entity, target, "POSTGRESQL").script();
+
+        assertThat(mysql).contains("PARTITION BY HASH(`id`) PARTITIONS 4");
+        assertThat(postgres).contains("PARTITION BY HASH (\"id\")")
+                .contains("FOR VALUES WITH (MODULUS 4, REMAINDER 0)",
+                        "FOR VALUES WITH (MODULUS 4, REMAINDER 3)");
+        assertThat(count(postgres, "CREATE TABLE")).isEqualTo(5);
+    }
+
+    @Test
+    void increasingTableCountOnlyCreatesTheNewPhysicalTable() {
+        entities.save(version("1.1.0", false));
+        entities.save(version("1.2.0", false));
+        MapUseCase useCase = useCase();
+
+        useCase.execute(command("1.1.0", false, "POSTGRESQL", sharded(1, 2)));
+        useCase.execute(command("1.2.0", false, "POSTGRESQL", sharded(1, 3)));
+
+        List<DdlScript> history = scripts.findAll();
+        assertThat(history).extracting(DdlScript::scriptVersion).containsExactly("V001", "V002");
+        assertThat(history.get(1).script()).contains("\"crm_0\".\"customer_0_2\"")
+                .doesNotContain("\"crm_0\".\"customer_0_0\"", "ALTER TABLE");
+        assertThat(count(history.get(1).script(), "CREATE TABLE")).isEqualTo(1);
+    }
+
+    @Test
+    void hashPartitionCountChangeRequiresManualMigration() {
+        LogicalEntity v1 = version("1.1.0", false);
+        LogicalEntity v2 = version("1.2.0", false);
+        Materialization before = restored(v1.version(), "1.1.0",
+                new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 4)));
+        Materialization after = restored(v2.version(), "1.2.0",
+                new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 8)));
+        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry,
+                dictionaries);
+
+        ValidationFailedException error = catchThrowableOfType(
+                () -> renderer.renderAlter(v1, before, v2, after, "POSTGRESQL"), ValidationFailedException.class);
+
+        assertThat(error).isNotNull();
+        assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(error.getMessage()).contains("需人工迁移");
+    }
+
+    @Test
+    void unsupportedPlacementChangesRequireManualMigration() {
+        LogicalEntity v1 = version("1.1.0", false);
+        LogicalEntity v2 = version("1.2.0", false);
+        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry,
+                dictionaries);
+        Materialization before = restored(v1.version(), "1.1.0", sharded(2, 2));
+
+        Materialization fewerShards = restored(v2.version(), "1.2.0", sharded(1, 2));
+        Materialization renamed = restored(v2.version(), "1.2.0",
+                new TablePlacement(new Sharding(2, 2, ENTITY_FIELD, "t_{db}_{table}"), null));
+        Materialization oracleRange = restored(v2.version(), "1.2.0",
+                new TablePlacement(null, Partitioning.range(ENTITY_FIELD, "100", List.of("100"))));
+
+        for (Materialization after : List.of(fewerShards, renamed)) {
+            ValidationFailedException error = catchThrowableOfType(
+                    () -> renderer.renderAlter(v1, before, v2, after, "POSTGRESQL"),
+                    ValidationFailedException.class);
+            assertThat(error).isNotNull();
+            assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+            assertThat(error.getMessage()).contains("需人工迁移");
+        }
+        assertThat(catchThrowableOfType(() -> renderer.renderCreate(v2, oracleRange, "ORACLE"),
+                ValidationFailedException.class)).isNotNull();
+    }
+
+    @Test
+    void addingARangeBoundaryUsesTheDialectNativeStatement() {
+        LogicalEntity v1 = version("1.1.0", false);
+        LogicalEntity v2 = version("1.2.0", false);
+        Partitioning beforeRange = Partitioning.range(ENTITY_FIELD, "100", List.of("100"));
+        Partitioning afterRange = Partitioning.range(ENTITY_FIELD, "100", List.of("100", "200"));
+        Materialization before = restored(v1.version(), "1.1.0", new TablePlacement(null, beforeRange));
+        Materialization after = restored(v2.version(), "1.2.0", new TablePlacement(null, afterRange));
+        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry,
+                dictionaries);
+
+        String postgres = renderer.renderAlter(v1, before, v2, after, "POSTGRESQL").script();
+        String mysql = renderer.renderAlter(v1, before, v2, after, "MYSQL").script();
+
+        assertThat(postgres).contains("CREATE TABLE \"crm\".\"customer_p1\" PARTITION OF \"crm\".\"customer\"")
+                .contains("FOR VALUES FROM (100) TO (200)");
+        assertThat(mysql).contains("ALTER TABLE `crm`.`customer` ADD PARTITION")
+                .contains("PARTITION customer_p1 VALUES LESS THAN (200)");
+    }
+
+    private static final Code ENTITY_FIELD = new Code("customer.id");
+
+    private static int count(String text, String needle) {
+        int total = 0;
+        int index = text.indexOf(needle);
+        while (index >= 0) {
+            total++;
+            index = text.indexOf(needle, index + needle.length());
+        }
+        return total;
+    }
+
+    private static TablePlacement sharded(int databases, int tables) {
+        return new TablePlacement(new Sharding(databases, tables, ENTITY_FIELD), null);
+    }
+
+    private Materialization restored(SemVer entityVersion, String versionText, TablePlacement placement) {
+        return Materialization.restore(UUID.randomUUID(), ENTITY, SemVer.parse(versionText), APPLICATION,
+                TargetKind.TABLE, TARGET, mapped(versionText, false), List.of(), placement);
+    }
+
     private MapUseCase useCase() {
         return new MapUseCase(entities, dictionaries, materializations, new MemoryArtifacts(),
                 () -> TENANT, () -> UUID.randomUUID(),
@@ -235,8 +377,13 @@ class DdlMigrationHistoryTest {
     }
 
     private MapUseCase.Command command(String version, boolean nickname) {
+        return command(version, nickname, "POSTGRESQL", null);
+    }
+
+    private MapUseCase.Command command(String version, boolean nickname, String dialectCode,
+                                       TablePlacement placement) {
         return new MapUseCase.Command(ENTITY.value(), version, APPLICATION.value(), TargetKind.TABLE, TARGET,
-                fields(version, nickname), List.of(), "POSTGRESQL");
+                fields(version, nickname), List.of(), dialectCode, placement);
     }
 
     private static List<MapUseCase.MappingCommand> fields(String version, boolean nickname) {

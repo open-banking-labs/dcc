@@ -9,6 +9,7 @@ import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
+import cn.org.openbanking.dcc.domain.materialize.TablePlacement;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.shared.Code;
@@ -36,7 +37,7 @@ public class ListUseCase {
     }
 
     public record MaterializationView(UUID id, String entityCode, String entityVersion, String applicationCode,
-                                      String targetKind, String targetName) {
+                                      String targetKind, String targetName, TablePlacement placement) {
     }
 
     private final ConceptRepository concepts;
@@ -106,7 +107,7 @@ public class ListUseCase {
                         .thenComparing(row -> row.entityCode().value()))
                 .map(row -> new MaterializationView(row.id(), row.entityCode().value(),
                         row.entityVersion().toString(), row.applicationCode().value(), row.targetKind().name(),
-                        row.targetName()))
+                        row.targetName(), row.placement()))
                 .toList();
     }
 

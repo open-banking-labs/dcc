@@ -66,6 +66,11 @@ public final class ArtifactGenerator {
     }
 
     public GeneratedFile generateDdl(GenerationInput input, SqlDialect targetDialect) {
+        return generateDdl(input, targetDialect, "");
+    }
+
+    /** Same CREATE TABLE template, with an optional dialect-specific native partition clause. */
+    public GeneratedFile generateDdl(GenerationInput input, SqlDialect targetDialect, String partitionClause) {
         Objects.requireNonNull(targetDialect, "dialect");
         String schema = input.materialization().applicationCode().value();
         String table = input.materialization().targetName();
@@ -92,7 +97,9 @@ public final class ArtifactGenerator {
                 "qualified", targetDialect.quote(schema) + "." + targetDialect.quote(table),
                 "columns", String.join(",\n", columns),
                 "primaryKey", primaryKey,
-                "tableSuffix", suffix == null || suffix.isBlank() ? "" : " " + suffix.trim());
+                "tableSuffix", suffix == null || suffix.isBlank() ? "" : " " + suffix.trim(),
+                "partitionClause", partitionClause == null || partitionClause.isBlank()
+                        ? "" : " " + partitionClause.trim());
         return new GeneratedFile(table + ".sql", Format.DDL.mediaType(), content);
     }
 

@@ -21,6 +21,11 @@ public record ListResponse<T>(List<T> items, List<T> results) {
     }
 
     public record Materialization(UUID id, String entityCode, String entityVersion, String applicationCode,
-                                  String targetKind, String targetName) {
+                                  String targetKind, String targetName, PlacementRequest placement) {
+
+        public Materialization(UUID id, String entityCode, String entityVersion, String applicationCode,
+                               String targetKind, String targetName) {
+            this(id, entityCode, entityVersion, applicationCode, targetKind, targetName, null);
+        }
     }
 }

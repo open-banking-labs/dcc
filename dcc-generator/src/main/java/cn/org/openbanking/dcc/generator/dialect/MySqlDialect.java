@@ -1,8 +1,12 @@
 package cn.org.openbanking.dcc.generator.dialect;
 
 import cn.org.openbanking.dcc.domain.export.SqlDialect;
+import cn.org.openbanking.dcc.domain.materialize.Partitioning;
 import cn.org.openbanking.dcc.domain.shared.DataType;
 import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** MySQL conventions, also reused by MySQL-compatible dialects. */
 @Component
@@ -57,6 +61,46 @@ public class MySqlDialect implements SqlDialect {
     @Override
     public String tableSuffix(String schema, String table) {
         return "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    }
+
+    @Override
+    public String partitionClause(Partitioning partitioning, String column) {
+        return switch (partitioning.type()) {
+            case HASH -> "PARTITION BY HASH(" + quote(column) + ") PARTITIONS " + partitioning.count();
+            case RANGE -> "PARTITION BY RANGE (" + quote(column) + ") (" + partitionDefinitions(partitioning) + ")";
+            case LIST -> "PARTITION BY LIST (" + quote(column) + ") (" + partitionDefinitions(partitioning) + ")";
+        };
+    }
+
+    @Override
+    public List<String> createPartitions(String qualifiedTable, String baseTable, Partitioning partitioning,
+                                         String column) {
+        return List.of();
+    }
+
+    @Override
+    public String addRangePartition(String qualifiedTable, String partitionName, String from, String to) {
+        return "ALTER TABLE " + qualifiedTable + " ADD PARTITION (PARTITION " + partitionName
+                + " VALUES LESS THAN (" + PartitionSql.literal(to) + "));";
+    }
+
+    private static String partitionDefinitions(Partitioning partitioning) {
+        List<String> definitions = new ArrayList<>();
+        if (partitioning.type() == cn.org.openbanking.dcc.domain.materialize.PartitionType.RANGE) {
+            List<String> boundaries = partitioning.rangeBoundaries();
+            for (int index = 0; index < boundaries.size(); index++) {
+                definitions.add("PARTITION " + PartitionSql.name("p", index) + " VALUES LESS THAN ("
+                        + PartitionSql.literal(boundaries.get(index)) + ")");
+            }
+            definitions.add("PARTITION " + PartitionSql.name("p", boundaries.size())
+                    + " VALUES LESS THAN (MAXVALUE)");
+        } else {
+            for (int index = 0; index < partitioning.values().size(); index++) {
+                definitions.add("PARTITION " + PartitionSql.name("p", index) + " VALUES IN ("
+                        + PartitionSql.literal(partitioning.values().get(index)) + ")");
+            }
+        }
+        return String.join(", ", definitions);
     }
 
     @Override

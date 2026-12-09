@@ -40,6 +40,27 @@ export interface VersionEntry {
   description: string | null
 }
 
+/** Optional L3 placement; the console only renders and forwards these values. */
+export interface ShardingRequest {
+  databaseCount: number
+  tableCountPerDatabase: number
+  keyField: string
+  namePattern?: string | null
+}
+
+export interface PartitioningRequest {
+  keyField: string
+  type: 'HASH' | 'RANGE' | 'LIST'
+  count?: number | null
+  interval?: string | null
+  values?: string[] | null
+}
+
+export interface PlacementRequest {
+  sharding?: ShardingRequest | null
+  partitioning?: PartitioningRequest | null
+}
+
 export interface MaterializationEntry {
   id: string
   entityCode: string
@@ -47,6 +68,7 @@ export interface MaterializationEntry {
   applicationCode: string
   targetKind: string
   targetName: string
+  placement?: PlacementRequest | null
 }
 
 export interface EnumValue {
@@ -185,6 +207,7 @@ export interface MapRequest {
   targetName: string
   fieldMappings: FieldMappingRequest[]
   omittedFields?: { fieldCode: string; reason: string }[]
+  placement?: PlacementRequest | null
 }
 
 export interface MapResponse {
