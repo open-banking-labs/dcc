@@ -12,6 +12,8 @@
 | 用例层（search/validate/apply/map/describe） | 可用 | 用例测试 |
 | 生成器（DDL/OpenAPI/DTO/校验类） | 可用 | 字节级确定性；方言走 SPI |
 | 租户级导出 | 可用 | 接口文档 MD/HTML/DOCX、字典 XLSX、表结构 SQL（PG/MySQL/Oracle/TiDB/OceanBase）；异步任务 + 下载 |
+| DDL 版本管理 | 可用 | V001/V002… 迁移脚本；ALTER 增删改字段；导出 zip |
+| 分库分表/分区 | 可用 | 分片展开 N 表；PG/MySQL/Oracle 原生分区；可自动的变更生成脚本 |
 | REST `/api/v1` | 可用 | 控制器测试 + 真实 HTTP 冒烟 |
 | MCP `/mcp`（8 个工具） | 可用 | 真实 MCP 握手与 tools/call |
 | 控制台（7 个页面） | 可用 | `npm run build` 通过 |
