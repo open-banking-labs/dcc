@@ -94,6 +94,30 @@ jobs:
         working-directory: dcc-console
         run: npm run test:e2e
 
+  jwt-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: dcc-console/package-lock.json
+      # scripts/e2e-jwt.sh builds the console and the jar itself; the browser binary is not.
+      - name: Install console dependencies and Chromium
+        working-directory: dcc-console
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run JWT end-to-end suite
+        run: bash scripts/e2e-jwt.sh
+
   docker:
     needs: [backend, console]
     runs-on: ubuntu-latest

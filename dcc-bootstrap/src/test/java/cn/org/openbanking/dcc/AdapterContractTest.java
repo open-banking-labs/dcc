@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -473,11 +474,105 @@ class AdapterContractTest {
         assertThat(((DriftResponse) raw).findings()).isEqualTo(restBody.findings());
     }
 
-    private void publish(String entityCode) {
-        jdbc.update("update logical_entity set status = 'ACTIVE' where code = ?", entityCode);
-        jdbc.update("update logical_entity_version set status = 'ACTIVE', "
-                + "content = replace(content, '\"status\":\"DRAFT\"', '\"status\":\"ACTIVE\"') "
-                + "where entity_id = (select id from logical_entity where code = ?)", entityCode);
+    @Test
+    void errorQualityRuleBlocksGenerateAndWarnRuleAllowsIt() throws Exception {
+        String id = suffix();
+        String concept = activeConcept();
+        String mobile = activeDictionary("phone.mobile." + id, "STRING", 64, true, "CONFIDENTIAL");
+        String entity = "customer.quality." + id;
+        String field = entity + ".mobile";
+        mvc.perform(post("/api/v1/entities")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(entity(entity, concept, List.of(
+                                field(field, mobile, true, "CONFIDENTIAL"))))))
+                .andExpect(status().isCreated());
+        publish(entity);
+
+        String application = "quality." + id;
+        String target = "customer_quality_" + id;
+        mvc.perform(post("/api/v1/materializations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("entityCode", entity, "entityVersion", "1.0.0",
+                                "applicationCode", application, "targetKind", "TABLE", "targetName", target,
+                                "fieldMappings", List.of(Map.of("fieldCode", field, "targetField", "mobile",
+                                        "masking", "PARTIAL", "nullable", false)),
+                                "omittedFields", List.of()))))
+                .andExpect(status().isOk());
+
+        String ruleCode = "rule.length." + id;
+        Map<String, Object> generate = Map.of("entityCode", entity, "entityVersion", "1.0.0",
+                "applicationCode", application, "targetKind", "TABLE", "targetName", target, "format", "DDL");
+        String errorRuleId = createQualityRule(ruleCode, field, "ERROR");
+
+        mvc.perform(post("/api/v1/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(generate)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.details.violations[0].code").value(ruleCode))
+                .andExpect(jsonPath("$.details.violations[0].field").value(field))
+                .andExpect(jsonPath("$.details.violations[0].severity").value("ERROR"));
+
+        mvc.perform(delete("/api/v1/quality-rules/{id}", errorRuleId))
+                .andExpect(status().isNoContent());
+        createQualityRule(ruleCode, field, "WARN");
+
+        mvc.perform(post("/api/v1/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(generate)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.files[0].name").isNotEmpty());
+    }
+
+    @Test
+    void publishUnknownCodeReturnsNotFoundForEveryKind() throws Exception {
+        String unknown = "missing." + suffix();
+        for (String kind : List.of("concepts", "dictionaries", "entities")) {
+            mvc.perform(post("/api/v1/" + kind + "/{code}/publish", unknown))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        }
+    }
+
+    @Test
+    void publishingAnAlreadyActiveObjectIsValidationFailed() throws Exception {
+        String concept = activeConcept();
+        mvc.perform(post("/api/v1/concepts/{code}/publish", concept))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.details.violations[0]").value("status"));
+
+        String dictionary = activeDictionary("phone.mobile." + suffix(), "STRING", 32, true, "INTERNAL");
+        mvc.perform(post("/api/v1/dictionaries/{code}/publish", dictionary))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.details.violations[0]").value("status"));
+
+        Seed seed = seedEntity();
+        publish(seed.entity());
+        mvc.perform(post("/api/v1/entities/{code}/publish", seed.entity()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.details.violations[0]").value("status"));
+    }
+
+    private String createQualityRule(String code, String field, String severity) throws Exception {
+        MvcResult created = mvc.perform(post("/api/v1/quality-rules")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("code", code, "scope", "FIELD", "target", field,
+                                "type", "LENGTH", "severity", severity, "params", Map.of("max", 8)))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.severity").value(severity))
+                .andReturn();
+        return mapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private void publish(String entityCode) throws Exception {
+        mvc.perform(post("/api/v1/entities/{code}/publish", entityCode))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(entityCode))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     private Seed seedEntity() throws Exception {
@@ -505,7 +600,9 @@ class AdapterContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("code", code, "name", "客户", "definition", "银行客户"))))
                 .andExpect(status().isCreated());
-        jdbc.update("update concept set status = 'ACTIVE' where code = ?", code);
+        mvc.perform(post("/api/v1/concepts/{code}/publish", code))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
         return code;
     }
 
@@ -524,7 +621,9 @@ class AdapterContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(payload)))
                 .andExpect(status().isCreated());
-        jdbc.update("update dictionary_item set status = 'ACTIVE' where code = ?", code);
+        mvc.perform(post("/api/v1/dictionaries/{code}/publish", code))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
         return code;
     }
 
