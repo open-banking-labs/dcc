@@ -12,6 +12,15 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+dcc:
+  security:
+    # Deployment defaults to JWT; local demos can opt out with DCC_SECURITY_MODE=dev.
+    mode: ${DCC_SECURITY_MODE:jwt}
+    jwt:
+      secret: ${DCC_SECURITY_JWT_SECRET:}
+      issuer: ${DCC_SECURITY_JWT_ISSUER:}
+      tenant-claim: ${DCC_SECURITY_JWT_TENANT_CLAIM:tenant_id}
+
 management:
   endpoints:
     web:

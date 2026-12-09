@@ -12,8 +12,13 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -25,6 +30,8 @@ import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** JWT mode: HS256 bearer tokens carry tenant and role claims. */
@@ -41,14 +48,24 @@ public class JwtSecurityConfiguration {
             "^/(?!api($|/)|mcp($|/)|actuator($|/)|assets($|/)|error($|/))[^.]+(?:/[^.]+)*/?$";
 
     @Bean
-    JwtDecoder jwtDecoder(SecurityProperties properties) {
+    public JwtDecoder jwtDecoder(SecurityProperties properties) {
         String secret = properties.getJwt().getSecret();
         byte[] keyBytes = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < 32) {
             throw new IllegalStateException("dcc.security.jwt.secret must be at least 32 bytes for HS256");
         }
-        return NimbusJwtDecoder.withSecretKey(
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(
                 new SecretKeySpec(keyBytes, MacAlgorithm.HS256.getName())).build();
+        JwtTimestampValidator timestamps = new JwtTimestampValidator();
+        timestamps.setAllowEmptyExpiryClaim(false);
+        List<OAuth2TokenValidator<Jwt>> validators = new ArrayList<>();
+        validators.add(timestamps);
+        String issuer = properties.getJwt().getIssuer();
+        if (issuer != null && !issuer.isBlank()) {
+            validators.add(new JwtIssuerValidator(issuer));
+        }
+        decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(validators));
+        return decoder;
     }
 
     /** "roles" values become authorities verbatim: no SCOPE_ or ROLE_ prefix. */
@@ -73,6 +90,8 @@ public class JwtSecurityConfiguration {
                         .requestMatchers("/assets/**").permitAll()
                         .requestMatchers(RegexRequestMatcher.regexMatcher(EXTENSIONLESS_ROUTE)).permitAll()
                         .requestMatchers("/api/admin", "/api/admin/**").hasAuthority("DCC_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/change-requests/*/approve",
+                                "/api/v1/change-requests/*/reject").hasAuthority("DCC_ADMIN")
                         .requestMatchers("/mcp", "/mcp/**").hasAnyAuthority("DCC_WRITER", "DCC_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1", "/api/v1/**")
                         .hasAnyAuthority("DCC_READER", "DCC_WRITER", "DCC_ADMIN")

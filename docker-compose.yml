@@ -25,12 +25,11 @@ services:
       DCC_DB_URL: jdbc:postgresql://postgres:5432/dcc
       DCC_DB_USER: dcc
       DCC_DB_PASSWORD: dcc
-      # 默认 dev 模式无需 token，所有请求使用默认租户。
-      # 切到 JWT 模式（必须提供至少 32 字节的 HS256 密钥）：
-      #   DCC_SECURITY_MODE: jwt
-      #   DCC_SECURITY_JWT_SECRET: "replace-with-32-byte-minimum-secret"
-      #   DCC_SECURITY_JWT_TENANT_CLAIM: "tenant_id"   # 可选，默认 tenant_id
-      # 如需改 dev 模式租户：DCC_SECURITY_DEV_TENANT_ID: "00000000-0000-0000-0000-000000000001"
+      # 默认 jwt；本地演示可显式设 DCC_SECURITY_MODE=dev（secret 仍需提供一个占位值）。
+      DCC_SECURITY_MODE: ${DCC_SECURITY_MODE:-jwt}
+      DCC_SECURITY_JWT_SECRET: ${DCC_SECURITY_JWT_SECRET:?DCC_SECURITY_JWT_SECRET is required}
+      DCC_SECURITY_JWT_ISSUER: ${DCC_SECURITY_JWT_ISSUER:-}
+      DCC_SECURITY_JWT_TENANT_CLAIM: ${DCC_SECURITY_JWT_TENANT_CLAIM:-tenant_id}
     ports:
       - "${DCC_PORT:-8080}:8080"
 

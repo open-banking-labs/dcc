@@ -17,9 +17,9 @@
 | 质量规则 CRUD 与求值 | 可用 | 真实 HTTP：规则阻断 DDL 生成 |
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
 | 平台面（租户/套餐/计量/账单/配额/支付） | 可用 | 测试 + 配额阻断 + fake 支付 |
-| Docker 打包 | 可用 | 首尔机镜像 + compose（Postgres） |
+| Docker 打包 | 可用 | 首尔机镜像 + compose（Postgres），compose 默认 jwt |
 | Go CLI | 可用 | 首尔机构建，对 18081 实例 map/generate 成功 |
-| 鉴权 | 可用 | dev/jwt 双模式，5 个安全测试 |
+| 鉴权 | 可用 | dev/jwt 双模式；审批端点仅 DCC_ADMIN；JWT 校验 iss/exp 与短密钥启动失败；12 个安全测试 |
 | 漂移 / @MetaRef | 可用 | 元数据 3 类 + 目标库表/列漂移 + 注解校验器 |
 | E2E | 可用 | Playwright 4 用例通过 |
 | CI | 已写 | GitHub Actions 四个 job，本机逐项复现 |
@@ -33,8 +33,7 @@
 
 1. **数据库漂移检测**：尚未对真实库做结构比对；`@MetaRef` 构建期校验器未实现。
 2. **控制台浏览器级验证**：只做了构建与 HTTP 冒烟，没有自动化 UI 测试。
-3. **鉴权**：JWT 模式可用，默认 dev（dev 为 permitAll + 固定默认租户；JWT 由角色与租户 claim 驱动）。
-4. **支付渠道**：账单模型可用，未接支付。
+3. **支付渠道**：账单模型可用，未接支付。
 
 ## 怎么跑
 
@@ -42,7 +41,9 @@
 ./scripts/remote-build.sh ./mvnw -q test   # 在首尔构建机跑测试
 ./mvnw -q test                      # 本机也能跑
 ./mvnw -q -DskipTests package       # 构建 jar
-java -jar dcc-bootstrap/target/dcc-bootstrap-2.0.0-SNAPSHOT.jar
+java -jar dcc-bootstrap/target/dcc-bootstrap-2.0.0-SNAPSHOT.jar  # 默认 dev
+# 本地 dev 无需 token；postgres profile / docker compose 默认 jwt，
+# 必须提供 DCC_SECURITY_JWT_SECRET（>=32 字节），详见 README「启动方式」。
 # REST http://localhost:8080/api/v1
 # MCP  http://localhost:8080/mcp
 ```

@@ -39,6 +39,7 @@ public class SecurityProperties {
     public static final class Jwt {
 
         private String secret;
+        private String issuer;
         private String tenantClaim = "tenant_id";
 
         public String getSecret() {
@@ -47,6 +48,14 @@ public class SecurityProperties {
 
         public void setSecret(String secret) {
             this.secret = secret;
+        }
+
+        public String getIssuer() {
+            return issuer;
+        }
+
+        public void setIssuer(String issuer) {
+            this.issuer = issuer;
         }
 
         public String getTenantClaim() {

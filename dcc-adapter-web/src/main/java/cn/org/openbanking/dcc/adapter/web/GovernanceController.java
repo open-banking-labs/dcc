@@ -11,6 +11,8 @@ import cn.org.openbanking.dcc.domain.governance.ChangeRequestStatus;
 import cn.org.openbanking.dcc.domain.governance.QualityRule;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,13 +62,23 @@ public class GovernanceController {
     }
 
     @PostMapping("/change-requests/{id}/approve")
-    public ChangeRequestResponse approve(@PathVariable UUID id, @RequestBody DecisionRequest request) {
-        return toResponse(changes.approve(id, request.actor(), request.note()));
+    public ChangeRequestResponse approve(@PathVariable UUID id, @RequestBody DecisionRequest request,
+                                         Authentication authentication) {
+        return toResponse(changes.approve(id, actor(authentication), request.note()));
     }
 
     @PostMapping("/change-requests/{id}/reject")
-    public ChangeRequestResponse reject(@PathVariable UUID id, @RequestBody DecisionRequest request) {
-        return toResponse(changes.reject(id, request.actor(), request.note()));
+    public ChangeRequestResponse reject(@PathVariable UUID id, @RequestBody DecisionRequest request,
+                                        Authentication authentication) {
+        return toResponse(changes.reject(id, actor(authentication), request.note()));
+    }
+
+    /** The caller's identity comes from the security context, never from the request body. */
+    private static String actor(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            return "dev";
+        }
+        return authentication.getName();
     }
 
     private static QualityRuleResponse toResponse(QualityRule rule) {
