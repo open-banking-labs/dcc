@@ -1,9 +1,10 @@
 # MCP 工具契约
 
 > 状态：v2 草案
-> 更新：2026-12-08
+> 更新：2026-12-09
 > 工具名不带前缀，命名空间由 server 承担。所有工具与 REST 共用 `dcc-app` 的同一用例。
 > 工具由 `DccTool` bean 注册：新增工具只需在 `dcc-adapter-mcp` 增加一个 `@Component`，`McpToolRegistry` 自动收集并注册。
+> Resource 由 `McpResourceRegistry` 注册为 MCP Resource Template；Prompt 由 `McpPromptRegistry` 收集 `DccPrompt` bean 后注册。两者都由 Spring AI 2.1 的 server 自动装配收集。
 
 ## 0. 设计规则
 
@@ -266,28 +267,44 @@
 
 只读、按 URI 定位、可缓存。返回体遵守引用展开与体积上限。
 
-| URI | 内容 |
-|---|---|
-| `meta://concept/{code}` | 概念 + 别名 + 引用计数 |
-| `meta://dictionary/{code}` | 字典项完整定义 |
-| `meta://dictionary/{group}` | 分组摘要列表 |
-| `meta://entity/{code}@{version}` | 实体完整定义，字段内联字典项 |
-| `meta://entity/{code}/fields` | 仅字段列表 |
-| `meta://table/{application}/{name}` | 载体表结构 |
-| `meta://api/{application}/{code}` | 载体接口定义 |
+**实现状态（2026-12-09）**：6 个参数化 URI 已实现，以 MCP Resource Template 注册；`resources/templates/list` 返回 6 项，`resources/read` 按模板匹配。`meta://dictionary/{group}` 未实现（规划中）。
 
-规则：Resource 不提供写操作；写一律走 Tool。
+| URI | 内容 | 状态 |
+|---|---|---|
+| `meta://concept/{code}` | 概念 + 别名 + 引用计数 | 已实现 |
+| `meta://dictionary/{code}` | 字典项完整定义 | 已实现 |
+| `meta://dictionary/{group}` | 分组摘要列表 | 未实现（规划中） |
+| `meta://entity/{code}@{version}` | 实体完整定义，字段内联字典项 | 已实现 |
+| `meta://entity/{code}/fields` | 仅字段列表 | 已实现 |
+| `meta://table/{application}/{name}` | 载体表结构 | 已实现 |
+| `meta://api/{application}/{code}` | 载体接口定义 | 已实现 |
+
+实现约定：
+
+- 返回 `mimeType` 固定为 `application/json`。实体与载体资源中的字段内联所引用字典项的 `code`、`dataType`、`required`、`length`、`precision`、`scale`、`pattern`、`enumValues`、`sensitivity`，调用方不再二次查询字典。
+- `meta://concept/{code}` 与 `meta://dictionary/{code}` 的 `usageCount` 来自真实引用计数。
+- 单条正文超过 32KB 时返回截断信封 `{truncated:true, uri, message, excerpt}`；`message` 指向更细粒度的子资源 URI（如 `meta://entity/{code}/fields`），不会返回半截非法 JSON。
+- 模板不匹配或对象不存在均返回 JSON-RPC `-32002`（`RESOURCE_NOT_FOUND`）；模板命中但参数非法返回 `-32602`（`INVALID_PARAMS`）。
+- 参数化 URI 属于 MCP 的 `resources/templates/list`，因此 `resources/list` 只列出无参数资源，当前为空；这不是能力缺失。
+- Resource 不提供写操作；写一律走 Tool。
 
 ## 3. Prompts
 
-| 名称 | 用途 |
-|---|---|
-| `generate-table` | 从实体 + 映射生成建表方案，要求先校验再生成 |
-| `review-change` | 对一次变更生成评审清单，重点列出破坏性与引用 |
+**实现状态（2026-12-09）**：2 个 Prompt 已实现；`prompts/list` 返回 2 项，`prompts/get` 返回一条 `role=user` 的文本消息。
+
+| 名称 | 参数 | 用途 |
+|---|---|---|
+| `generate-table` | `entityCode`（必填）、`entityVersion`（必填）、`applicationCode`（必填）、`targetName`（必填）、`dialect`（可选，默认 `POSTGRESQL`） | 从实体 + 映射生成建表方案，要求先校验再生成 |
+| `review-change` | `changeRequestId`（必填）、`applicationCode`（可选） | 对一次变更生成评审清单，重点列出破坏性与引用 |
+
+- `generate-table` 的正文强制顺序 `describe → validate → map → generate`；未通过 `validate` 不得 `map`，未经过 `map` 不得手写 DDL。
+- `review-change` 的正文要求先读取变更请求、再用 `describe`/`impact` 补齐证据，最后输出破坏性、引用面、版本与审批、载体影响与结论（`APPROVE` / `REQUEST_CHANGES` / `REJECT`）。
+- 缺少必填参数返回 `-32602`（`INVALID_PARAMS`）。
+- Prompt 只渲染指令，不写元数据，也不自动执行破坏性变更。
 
 ## 4. Completion
 
-对 `concept`、`field`、`entity` 三类 code 提供补全候选，数据来自 `search` 的轻量索引。
+未实现（规划中）。目标是对 `concept`、`field`、`entity` 三类 code 提供补全候选，数据来自 `search` 的轻量索引。
 
 ## 5. 与 REST 的对应
 

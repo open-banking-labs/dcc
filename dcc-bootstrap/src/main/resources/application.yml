@@ -21,7 +21,9 @@ spring:
         type: SYNC
         protocol: STREAMABLE
         capabilities:
+          resource: true
           tool: true
+          prompt: true
 
 dcc:
   security:

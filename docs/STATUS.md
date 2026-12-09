@@ -15,7 +15,7 @@
 | DDL 版本管理 | 可用 | V001/V002… 迁移脚本；ALTER 增删改字段；导出 zip |
 | 分库分表/分区 | 可用 | 分片展开 N 表；PG/MySQL/Oracle 原生分区；主键/HASH 分区/缩容生成脚本或复核计划 |
 | REST `/api/v1` | 可用 | 控制器测试 + 真实 HTTP 冒烟 |
-| MCP `/mcp`（8 个工具） | 可用 | 真实 MCP 握手与 tools/call |
+| MCP `/mcp`（10 个工具 + 6 个 Resource 模板 + 2 个 Prompt） | 可用 | 真实 MCP 客户端握手与调用：tools/list、resources/templates/list、resources/read、prompts/list、prompts/get；未知 URI 返回 -32002 |
 | 控制台（7 个页面） | 可用 | `npm run build` 通过 |
 | 质量规则 CRUD 与求值 | 可用 | 真实 HTTP：规则阻断 DDL 生成 |
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
@@ -32,6 +32,7 @@
 真实冒烟记录：
 
 - 本机：概念 → 字典 → 实体 → 物化 → DDL 生成，REST 与 MCP 均通过；`usageCount` 与 `impact` 正确；发布 → 破坏性变更 → 审批 → 2.0.0。
+- 本机 MCP：`meta://entity/{code}@{version}` 读取返回内联字典项的字段；`meta://table/{application}/{name}` 返回列、映射与 artifact 指纹；`generate-table`、`review-change` 可列举并取回。
 - 首尔机（Docker + Postgres）：Go CLI 通过 MCP 完成 map 与 generate，artifact 落库可查；控制台首页 200。
 
 ## 已知缺口（不在本轮目标内）
