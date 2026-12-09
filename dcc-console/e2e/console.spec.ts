@@ -74,6 +74,26 @@ test('搜索：按唯一编码可搜到刚创建的概念', async ({ page }) => 
   await expect(results.getByRole('link', { name: code })).toBeVisible()
 })
 
+test('导出：创建数据字典导出后等待成功并显示下载链接', async ({ page }) => {
+  await page.goto('/exports')
+  await expect(page.getByRole('heading', { name: '导出', level: 1 })).toBeVisible()
+
+  await page.getByRole('combobox', { name: '导出类型' }).click()
+  await page.getByRole('option', { name: '数据字典' }).click()
+  await expect(page.getByRole('combobox', { name: '格式' })).toContainText('Excel')
+
+  await page.getByRole('button', { name: '创建', exact: true }).click()
+
+  const succeeded = page.getByRole('row')
+    .filter({ hasText: '数据字典' })
+    .filter({ hasText: 'SUCCEEDED' })
+    .first()
+  await expect(succeeded).toBeVisible({ timeout: 20000 })
+  const download = succeeded.getByRole('link', { name: '下载' })
+  await expect(download).toBeVisible()
+  await expect(download).toHaveAttribute('href', /\/file$/)
+})
+
 test('运营台：可打开并显示租户列表表头', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: '运营台' }).click()

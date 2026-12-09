@@ -224,6 +224,37 @@ export interface ImpactResponse {
   }[]
 }
 
+/** Export wire types (GET/POST /api/v1/exports). */
+export interface ExportCatalog {
+  types: { type: string; formats: string[]; dialects: string[]; templateCode: string }[]
+  formats: { format: string; extension: string; mediaType: string }[]
+  templates: { code: string; type: string; formats: string[] }[]
+  applications: { code: string; materializations: number }[]
+  counts: { dictionaries: number; entities: number; apis: number }
+}
+
+export interface ExportCreateRequest {
+  type: string
+  format: string
+  templateCode?: string
+  applicationCode?: string
+  codes?: string[]
+}
+
+export interface ExportJob {
+  exportId: string
+  type: string
+  format: string
+  templateCode: string
+  applicationCode: string | null
+  codes: string[]
+  all: boolean
+  status: string
+  fileName: string | null
+  error: string | null
+  createdAt: string
+}
+
 export interface ErrorResponse {
   code: string
   message: string

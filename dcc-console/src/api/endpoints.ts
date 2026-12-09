@@ -1,8 +1,11 @@
-import { adminRequest, request, toQuery } from './client'
+import { adminRequest, downloadRequest, request, toQuery } from './client'
 import type {
   ApplyResponse,
   ChangeRequestResponse,
   ConceptRequest,
+  ExportCatalog,
+  ExportCreateRequest,
+  ExportJob,
   DecisionRequest,
   DescribeResponse,
   DictionaryRequest,
@@ -96,6 +99,25 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  },
+
+  exportCatalog(): Promise<ExportCatalog> {
+    return request<ExportCatalog>('/exports/catalog')
+  },
+
+  createExport(payload: ExportCreateRequest): Promise<ExportJob> {
+    return request<ExportJob>('/exports', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  listExports(): Promise<ExportJob[]> {
+    return request<ExportJob[]>('/exports')
+  },
+
+  downloadExport(id: string): Promise<Blob> {
+    return downloadRequest(`/exports/${encodeURIComponent(id)}/file`)
   },
 
   impact(kind: Kind, code: string, change: string): Promise<ImpactResponse> {

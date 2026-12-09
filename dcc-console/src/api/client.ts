@@ -99,7 +99,7 @@ export function toQuery(params: Record<string, QueryValue>): string {
 const API_ROOT = '/api/v1'
 const ADMIN_ROOT = '/api/admin'
 
-function authorizationHeader(): Record<string, string> {
+export function authorizationHeader(): Record<string, string> {
   const token = typeof localStorage === 'undefined' ? null : localStorage.getItem('dcc.token')
   return token?.trim() ? { Authorization: `Bearer ${token.trim()}` } : {}
 }
@@ -144,6 +144,30 @@ export async function request<T>(path: string, init: RequestInit = {}, root: str
   }
   if (!response.ok) throw ApiError.from(response.status, body, rawText)
   return body as T
+}
+
+/** Binary download; keeps the same error model and Bearer token as JSON requests. */
+export async function downloadRequest(path: string, root: string = API_ROOT): Promise<Blob> {
+  let response: Response
+  try {
+    response = await fetch(`${root}${path}`, { headers: authorizationHeader() })
+  } catch (cause) {
+    throw new ApiError({
+      code: 'NETWORK_ERROR',
+      message: cause instanceof Error ? cause.message : '网络请求失败',
+    })
+  }
+  if (!response.ok) {
+    const rawText = await response.text()
+    let body: unknown = null
+    try {
+      body = JSON.parse(rawText) as unknown
+    } catch {
+      // 非 JSON 响应交给 ApiError.from 作为原始文本展示
+    }
+    throw ApiError.from(response.status, body, rawText)
+  }
+  return response.blob()
 }
 
 /** 运营台走 /api/admin，其余接口走 /api/v1；错误解析与 v1 共用。 */
