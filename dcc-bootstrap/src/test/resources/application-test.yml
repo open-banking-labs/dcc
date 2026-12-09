@@ -9,3 +9,7 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+
+dcc:
+  export:
+    dir: ./target/export-rest-test

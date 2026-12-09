@@ -8,6 +8,7 @@ import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.drift.DatabaseDriftUseCase;
 import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
+import cn.org.openbanking.dcc.app.export.ExportUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.list.ListUseCase;
@@ -21,6 +22,9 @@ import cn.org.openbanking.dcc.client.DriftResponse;
 import cn.org.openbanking.dcc.client.DatabaseDriftRequest;
 import cn.org.openbanking.dcc.client.DatabaseDriftResponse;
 import cn.org.openbanking.dcc.client.FieldMappingRequest;
+import cn.org.openbanking.dcc.client.ExportCatalogResponse;
+import cn.org.openbanking.dcc.client.ExportCreateRequest;
+import cn.org.openbanking.dcc.client.ExportJobResponse;
 import cn.org.openbanking.dcc.client.GenerateRequest;
 import cn.org.openbanking.dcc.client.GenerateResponse;
 import cn.org.openbanking.dcc.client.ImpactResponse;
@@ -29,6 +33,7 @@ import cn.org.openbanking.dcc.client.MapRequest;
 import cn.org.openbanking.dcc.client.MapResponse;
 import cn.org.openbanking.dcc.client.SearchResponse;
 import cn.org.openbanking.dcc.client.ValidateResponse;
+import cn.org.openbanking.dcc.domain.export.ExportJob;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
@@ -175,6 +180,43 @@ public final class ProtocolMapper {
                 .map(file -> new GenerateResponse.GeneratedFileResponse(file.name(), file.mediaType(), file.content(),
                         file.sha256()))
                 .toList());
+    }
+
+    public ExportUseCase.Command exportCommand(ExportCreateRequest request) {
+        return new ExportUseCase.Command(request.type(), request.format(), request.templateCode(),
+                request.applicationCode(), request.codes(), request.dialect());
+    }
+
+    public ExportJobResponse exportJob(ExportJob job) {
+        return new ExportJobResponse(job.id(), job.type().name(), job.format().name(),
+                job.type().templateCode(), job.scope().applicationCode(), job.scope().codes(), job.scope().all(),
+                job.status().name(), job.fileName(), job.error(), job.createdAt());
+    }
+
+    public ExportCatalogResponse exportCatalog(ExportUseCase.Catalog catalog) {
+        List<ExportCatalogResponse.TypeView> types = catalog.types().stream()
+                .map(type -> new ExportCatalogResponse.TypeView(type.type().name(), names(type.formats()),
+                        names(type.dialects()), type.templateCode()))
+                .toList();
+        List<ExportCatalogResponse.FormatView> formats = catalog.formats().stream()
+                .map(format -> new ExportCatalogResponse.FormatView(format.format().name(), format.extension(),
+                        format.mediaType()))
+                .toList();
+        List<ExportCatalogResponse.TemplateView> templates = catalog.templates().stream()
+                .map(template -> new ExportCatalogResponse.TemplateView(template.code(), template.type().name(),
+                        names(template.formats())))
+                .toList();
+        List<ExportCatalogResponse.ApplicationView> applications = catalog.applications().stream()
+                .map(application -> new ExportCatalogResponse.ApplicationView(application.code(),
+                        application.materializations()))
+                .toList();
+        var counts = catalog.counts();
+        return new ExportCatalogResponse(types, formats, templates, applications,
+                new ExportCatalogResponse.Counts(counts.dictionaries(), counts.entities(), counts.apis()));
+    }
+
+    private static List<String> names(List<? extends Enum<?>> values) {
+        return values.stream().map(Enum::name).toList();
     }
 
     public ImpactResponse impact(ImpactUseCase.Result result) {

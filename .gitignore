@@ -39,6 +39,9 @@ build/
 .DS_Store
 Thumbs.db
 
+# Local export files
+/exports/
+
 # Logs
 *.log
 hs_err_pid*

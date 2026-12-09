@@ -26,6 +26,8 @@ spring:
 dcc:
   security:
     mode: dev
+  export:
+    dir: ${DCC_EXPORT_DIR:./exports}
   drift:
     target:
       url: ${DCC_DRIFT_TARGET_URL:}

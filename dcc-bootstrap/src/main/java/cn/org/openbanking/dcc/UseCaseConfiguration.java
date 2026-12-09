@@ -1,7 +1,11 @@
 package cn.org.openbanking.dcc;
 
 import cn.org.openbanking.dcc.app.GeneratorPort;
+import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.app.SystemIdGenerator;
 import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
+import cn.org.openbanking.dcc.app.export.ExportRenderer;
+import cn.org.openbanking.dcc.app.export.ExportUseCase;
 import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
@@ -24,6 +28,8 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
+import cn.org.openbanking.dcc.domain.export.ExportFileStore;
+import cn.org.openbanking.dcc.domain.export.ExportJobStore;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.governance.AuditLog;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
@@ -35,6 +41,10 @@ import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Optional;
 
@@ -138,5 +148,38 @@ public class UseCaseConfiguration {
     public ImpactUseCase impactUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
                                        EntityRepository entities, ReferenceCounter references) {
         return new ImpactUseCase(concepts, dictionaries, entities, references);
+    }
+
+    /** Background exports must see the same tenant as the request that created them. */
+    @Bean
+    public TaskExecutor exportTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setThreadNamePrefix("dcc-export-");
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(100);
+        executor.setTaskDecorator(task -> {
+            SecurityContext context = SecurityContextHolder.getContext();
+            return () -> {
+                SecurityContextHolder.setContext(context);
+                try {
+                    task.run();
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            };
+        });
+        executor.initialize();
+        return executor;
+    }
+
+    @Bean
+    public ExportUseCase exportUseCase(ExportJobStore jobs, ExportRenderer renderer, ExportFileStore files,
+                                       MaterializationStore materializations, DictionaryRepository dictionaries,
+                                       EntityRepository entities, TenantProvider tenants,
+                                       TaskExecutor exportTaskExecutor) {
+        IdGenerator ids = new SystemIdGenerator();
+        return new ExportUseCase(jobs, renderer, files, materializations, dictionaries, entities, ids, tenants,
+                exportTaskExecutor);
     }
 }
