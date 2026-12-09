@@ -107,10 +107,49 @@ public final class DccTools {
                       @McpToolParam(description = "应用 code", required = true) String applicationCode,
                       @McpToolParam(description = "TABLE/API/MESSAGE", required = true) String targetKind,
                       @McpToolParam(description = "载体名称", required = true) String targetName,
-                      @McpToolParam(description = "字段映射列表") List<FieldMappingRequest> fieldMappings,
-                      @McpToolParam(description = "被显式省略的必填字段") List<OmittedFieldRequest> omittedFields) {
+                      List<java.util.Map<String, Object>> fieldMappings,
+                      List<java.util.Map<String, Object>> omittedFields) {
         return call(() -> mapper.map(map.execute(mapper.mapCommand(entityCode, entityVersion, applicationCode,
-                targetKind, targetName, fieldMappings, omittedFields))));
+                targetKind, targetName, mappings(fieldMappings), omissions(omittedFields)))));
+    }
+
+    private static List<FieldMappingRequest> mappings(List<java.util.Map<String, Object>> raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        List<FieldMappingRequest> out = new java.util.ArrayList<>();
+        for (java.util.Map<String, Object> item : raw) {
+            out.add(new FieldMappingRequest(text(item, "fieldCode"), text(item, "targetField"),
+                    number(item, "length"), number(item, "precision"), number(item, "scale"),
+                    text(item, "masking"), bool(item, "nullable")));
+        }
+        return out;
+    }
+
+    private static List<OmittedFieldRequest> omissions(List<java.util.Map<String, Object>> raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        List<OmittedFieldRequest> out = new java.util.ArrayList<>();
+        for (java.util.Map<String, Object> item : raw) {
+            out.add(new OmittedFieldRequest(text(item, "fieldCode"), text(item, "reason")));
+        }
+        return out;
+    }
+
+    private static String text(java.util.Map<String, Object> item, String key) {
+        Object value = item.get(key);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static Integer number(java.util.Map<String, Object> item, String key) {
+        Object value = item.get(key);
+        return value instanceof Number n ? n.intValue() : value == null ? null : Integer.valueOf(String.valueOf(value));
+    }
+
+    private static Boolean bool(java.util.Map<String, Object> item, String key) {
+        Object value = item.get(key);
+        return value instanceof Boolean b ? b : value == null ? null : Boolean.valueOf(String.valueOf(value));
     }
 
     @McpTool(name = "generate", description = """
