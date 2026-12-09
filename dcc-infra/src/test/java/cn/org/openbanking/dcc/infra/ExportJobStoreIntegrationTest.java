@@ -66,6 +66,16 @@ class ExportJobStoreIntegrationTest {
     }
 
     @Test
+    void dialectCodeIsPersistedAndReadBack() {
+        ExportJob job = ExportJob.create(UUID.randomUUID(), tenants.current(), ExportType.DDL,
+                ExportFormat.SQL, ExportScope.tenant(), "MYSQL", Instant.now());
+        jobs.save(job);
+
+        assertThat(jobs.findById(job.id()).orElseThrow().dialectCode()).isEqualTo("MYSQL");
+        assertThat(jobs.findById(job.id()).orElseThrow().start().dialectCode()).isEqualTo("MYSQL");
+    }
+
+    @Test
     void allScopeRoundTripsWithoutApplicationOrCodes() {
         ExportJob job = ExportJob.create(UUID.randomUUID(), TenantId.of(FixedTenantProvider.TENANT_A.toString()),
                 ExportType.DICTIONARY, ExportFormat.XLSX, ExportScope.tenant(), Instant.now());

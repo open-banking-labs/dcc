@@ -28,8 +28,10 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
+import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFileStore;
 import cn.org.openbanking.dcc.domain.export.ExportJobStore;
+import cn.org.openbanking.dcc.domain.export.SqlDialect;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.governance.AuditLog;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
@@ -46,6 +48,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.List;
 import java.util.Optional;
 
 /** Assembles the use cases once; REST and MCP inject the very same bean instances. */
@@ -173,13 +176,19 @@ public class UseCaseConfiguration {
         return executor;
     }
 
+    /** ADR-0011: one registry built from every @Component SqlDialect on the classpath. */
+    @Bean
+    public DialectRegistry dialectRegistry(List<SqlDialect> dialects) {
+        return new DialectRegistry(dialects);
+    }
+
     @Bean
     public ExportUseCase exportUseCase(ExportJobStore jobs, ExportRenderer renderer, ExportFileStore files,
                                        MaterializationStore materializations, DictionaryRepository dictionaries,
                                        EntityRepository entities, TenantProvider tenants,
-                                       TaskExecutor exportTaskExecutor) {
+                                       TaskExecutor exportTaskExecutor, DialectRegistry dialects) {
         IdGenerator ids = new SystemIdGenerator();
         return new ExportUseCase(jobs, renderer, files, materializations, dictionaries, entities, ids, tenants,
-                exportTaskExecutor);
+                exportTaskExecutor, dialects);
     }
 }

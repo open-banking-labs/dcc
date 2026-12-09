@@ -393,6 +393,32 @@ class AdapterContractTest {
     }
 
     @Test
+    void exportAndExportStatusUseTheSameExportUseCase() throws Exception {
+        Object raw = tools.export("API_DOC", "MARKDOWN", null, null, null, null);
+        assertThat(raw).isInstanceOf(Map.class);
+        Map<?, ?> created = (Map<?, ?>) raw;
+        String id = (String) created.get("id");
+        assertThat(created.get("status")).isEqualTo("PENDING");
+
+        String status = "PENDING";
+        Map<?, ?> polled = Map.of();
+        for (int attempt = 0; attempt < 100 && !status.equals("SUCCEEDED") && !status.equals("FAILED"); attempt++) {
+            Thread.sleep(20);
+            polled = (Map<?, ?>) tools.exportStatus(id);
+            status = (String) polled.get("status");
+        }
+        assertThat(status).isEqualTo("SUCCEEDED");
+        assertThat(polled.get("fileName")).asString().endsWith("-api-doc.md");
+
+        Object invalid = tools.export("DDL", "SQL", null, null, "NOPE", null);
+        assertThat(invalid).isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)
+                .extracting("code").isEqualTo("VALIDATION_FAILED");
+        assertThat(tools.exportStatus(UUID.randomUUID().toString()))
+                .isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)
+                .extracting("code").isEqualTo("NOT_FOUND");
+    }
+
+    @Test
     void driftThroughRestAndMcpUsesTheSameUseCase() throws Exception {
         Seed seed = seedEntity();
         publish(seed.entity());

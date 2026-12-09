@@ -188,7 +188,7 @@ public final class ProtocolMapper {
     }
 
     public ExportJobResponse exportJob(ExportJob job) {
-        return new ExportJobResponse(job.id(), job.type().name(), job.format().name(),
+        return new ExportJobResponse(job.id(), job.type().name(), job.format().name(), job.dialectCode(),
                 job.type().templateCode(), job.scope().applicationCode(), job.scope().codes(), job.scope().all(),
                 job.status().name(), job.fileName(), job.error(), job.createdAt());
     }
@@ -196,7 +196,8 @@ public final class ProtocolMapper {
     public ExportCatalogResponse exportCatalog(ExportUseCase.Catalog catalog) {
         List<ExportCatalogResponse.TypeView> types = catalog.types().stream()
                 .map(type -> new ExportCatalogResponse.TypeView(type.type().name(), names(type.formats()),
-                        names(type.dialects()), type.templateCode()))
+                        type.dialects().stream().map(ExportUseCase.Catalog.DialectView::code).toList(),
+                        type.templateCode()))
                 .toList();
         List<ExportCatalogResponse.FormatView> formats = catalog.formats().stream()
                 .map(format -> new ExportCatalogResponse.FormatView(format.format().name(), format.extension(),

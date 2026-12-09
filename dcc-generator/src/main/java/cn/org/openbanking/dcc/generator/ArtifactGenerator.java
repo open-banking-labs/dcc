@@ -1,7 +1,9 @@
 package cn.org.openbanking.dcc.generator;
 
 import cn.org.openbanking.dcc.domain.catalog.EnumValue;
+import cn.org.openbanking.dcc.domain.export.SqlDialect;
 import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,20 +25,30 @@ public final class ArtifactGenerator {
     private static final String PACKAGE_PREFIX = "cn.org.openbanking.dcc.generated.";
 
     private final TemplateRenderer templates;
+    private final SqlDialect dialect;
 
     public ArtifactGenerator() {
         this(new TemplateRenderer());
     }
 
     public ArtifactGenerator(TemplateRenderer templates) {
+        this(templates, new PostgreSqlDialect());
+    }
+
+    public ArtifactGenerator(TemplateRenderer templates, SqlDialect dialect) {
         this.templates = Objects.requireNonNull(templates, "templates");
+        this.dialect = Objects.requireNonNull(dialect, "dialect");
     }
 
     public GeneratedFile generate(GenerationInput input, Format format) {
+        return generate(input, format, dialect);
+    }
+
+    public GeneratedFile generate(GenerationInput input, Format format, SqlDialect targetDialect) {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(format, "format");
         return switch (format) {
-            case DDL -> generateDdl(input);
+            case DDL -> generateDdl(input, targetDialect);
             case OPENAPI -> generateOpenApi(input);
             case DTO -> generateDto(input);
             case VALIDATION -> generateValidation(input);
@@ -49,6 +61,11 @@ public final class ArtifactGenerator {
 
     /** CREATE TABLE: schema from an explicit "schema.table" name, otherwise the application code. */
     public GeneratedFile generateDdl(GenerationInput input) {
+        return generateDdl(input, dialect);
+    }
+
+    public GeneratedFile generateDdl(GenerationInput input, SqlDialect targetDialect) {
+        Objects.requireNonNull(targetDialect, "dialect");
         String schema = input.materialization().applicationCode().value();
         String table = input.materialization().targetName();
         int separator = table.lastIndexOf('.');
@@ -60,18 +77,21 @@ public final class ArtifactGenerator {
         List<String> columns = new ArrayList<>();
         String primaryKey = "";
         for (ArtifactField field : input.fields()) {
-            columns.add("  " + identifier(field.targetField()) + " " + field.sqlType()
+            columns.add("  " + targetDialect.quote(field.targetField()) + " "
+                    + targetDialect.columnType(field.dataType(), field.length(), field.precision(), field.scale())
                     + (field.nullable() ? "" : " NOT NULL"));
             if (field.identity()) {
-                primaryKey = identifier(field.targetField());
+                primaryKey = targetDialect.quote(field.targetField());
             }
         }
 
+        String suffix = targetDialect.tableSuffix(schema, table);
         String content = templates.process("ddl.sql",
                 "modelRef", input.modelHeader(),
-                "qualified", identifier(schema) + "." + identifier(table),
+                "qualified", targetDialect.quote(schema) + "." + targetDialect.quote(table),
                 "columns", String.join(",\n", columns),
-                "primaryKey", primaryKey);
+                "primaryKey", primaryKey,
+                "tableSuffix", suffix == null || suffix.isBlank() ? "" : " " + suffix.trim());
         return new GeneratedFile(table + ".sql", Format.DDL.mediaType(), content);
     }
 
@@ -189,10 +209,6 @@ public final class ArtifactGenerator {
     private static String packageName(GenerationInput input) {
         Code application = input.materialization().applicationCode();
         return PACKAGE_PREFIX + application.value().replaceAll("[^a-z0-9.]", "_");
-    }
-
-    private static String identifier(String value) {
-        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
     private static ApiTarget parseTarget(String targetName) {

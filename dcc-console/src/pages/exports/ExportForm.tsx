@@ -11,6 +11,7 @@ type ScopeMode = 'ALL' | 'APPLICATION' | 'CODES'
 interface FormState {
   type: string
   format: string
+  dialect: string
   scope: ScopeMode
   applicationCode: string
   codes: string
@@ -18,7 +19,7 @@ interface FormState {
 }
 
 function emptyForm(): FormState {
-  return { type: '', format: '', scope: 'ALL', applicationCode: '', codes: '', templateCode: '' }
+  return { type: '', format: '', dialect: '', scope: 'ALL', applicationCode: '', codes: '', templateCode: '' }
 }
 
 export function ExportForm({ catalog, onCreated }: { catalog: ExportCatalog; onCreated: () => void }) {
@@ -30,6 +31,7 @@ export function ExportForm({ catalog, onCreated }: { catalog: ExportCatalog; onC
   const types = catalog.types
   const typeView = types.find((item) => item.type === form.type)
   const formats = typeView?.formats ?? []
+  const dialects = typeView?.dialects ?? []
 
   useEffect(() => {
     const first = types[0]
@@ -38,6 +40,7 @@ export function ExportForm({ catalog, onCreated }: { catalog: ExportCatalog; onC
       ...current,
       type: first.type,
       format: first.formats[0] ?? '',
+      dialect: first.dialects[0] ?? '',
       templateCode: first.templateCode,
     }))
   }, [types, form.type])
@@ -51,6 +54,7 @@ export function ExportForm({ catalog, onCreated }: { catalog: ExportCatalog; onC
       ...current,
       type,
       format: view?.formats[0] ?? '',
+      dialect: view?.dialects[0] ?? '',
       templateCode: view?.templateCode ?? '',
     }))
   }
@@ -59,6 +63,7 @@ export function ExportForm({ catalog, onCreated }: { catalog: ExportCatalog; onC
     event.preventDefault()
     const payload: ExportCreateRequest = { type: form.type, format: form.format }
     if (form.templateCode) payload.templateCode = form.templateCode
+    if (form.dialect) payload.dialect = form.dialect
     if (form.scope === 'APPLICATION') payload.applicationCode = form.applicationCode.trim()
     if (form.scope === 'CODES') {
       payload.codes = form.codes.split(',').map((code) => code.trim()).filter(Boolean)
@@ -96,10 +101,20 @@ export function ExportForm({ catalog, onCreated }: { catalog: ExportCatalog; onC
         <Field label="格式 *">
           <SelectInput aria-label="格式" value={form.format} onChange={(event) => update('format', event.target.value)}>
             {formats.map((format) => (
-              <option key={format} value={format}>{label(format, FORMAT_LABELS)} · {format}</option>
+              <option key={format} value={format}>{label(format, FORMAT_LABELS)}</option>
             ))}
           </SelectInput>
         </Field>
+
+        {dialects.length > 0 && (
+          <Field label="SQL 方言" hint="选项来自 /exports/catalog">
+            <SelectInput aria-label="SQL 方言" value={form.dialect} onChange={(event) => update('dialect', event.target.value)}>
+              {dialects.map((dialect) => (
+                <option key={dialect} value={dialect}>{dialect}</option>
+              ))}
+            </SelectInput>
+          </Field>
+        )}
 
         <fieldset className="space-y-1.5">
           <legend className="text-xs font-medium text-muted-foreground">范围 *</legend>

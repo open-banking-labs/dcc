@@ -221,6 +221,46 @@
 
 无漂移时 `findings` 为空数组。错误只在检查无法执行时抛出。
 
+### `export` · 创建导出任务
+
+**什么时候用**：要把字典、接口文档或 DDL 导出成文件时；创建后立即返回，不等待渲染完成。
+**什么时候不用**：只想看支持哪些类型、格式与方言 → 先读 `GET /api/v1/exports/catalog`；要查已创建任务 → `export-status`。
+
+```json
+{
+  "type": "DDL",
+  "format": "SQL",
+  "applicationCode": "crm",
+  "codes": ["customer"],
+  "dialect": "MYSQL",
+  "templateCode": "default-ddl"
+}
+```
+
+- `type` ∈ `API_DOC` | `DICTIONARY` | `DDL`；`format` 必须是该类型支持的格式（DDL → SQL）。
+- `dialect` 只在 DDL 时使用，取值是**由 `/exports/catalog` 动态返回的 code**（如 `POSTGRESQL`、`MYSQL`、`ORACLE`、`TIDB`、`OCEANBASE`），留空用 `POSTGRESQL`。新增方言只需注册实现，不改本契约。
+- `applicationCode` / `codes` 留空表示整个租户；`templateCode` 留空用类型默认模板。
+
+返回：`{ "id": "...", "status": "PENDING" }`。
+错误：`VALIDATION_FAILED`（类型/格式/方言/模板不合法）。
+
+### `export-status` · 查询导出任务
+
+**什么时候用**：拿到 `export` 返回的 `id` 后轮询状态，成功时取 `fileName`。
+**什么时候不用**：还没有任务 id；要下载文件内容 → `GET /api/v1/exports/{id}/file`。
+
+```json
+{ "id": "5c1e..." }
+```
+
+返回：
+
+```json
+{ "id": "5c1e...", "status": "SUCCEEDED", "fileName": "5c1e...-ddl.sql" }
+```
+
+`status` ∈ `PENDING` | `RUNNING` | `SUCCEEDED` | `FAILED`；未成功时 `fileName` 为 `null`。错误：`NOT_FOUND`、`VALIDATION_FAILED`（id 非法）。
+
 ## 2. Resources
 
 只读、按 URI 定位、可缓存。返回体遵守引用展开与体积上限。
@@ -260,5 +300,7 @@
 | `generate` | `POST /api/v1/generate` |
 | `impact` | `GET /api/v1/impact` |
 | `drift` | `POST /api/v1/drift` |
+| `export` | `POST /api/v1/exports`（方言 code 来自 `GET /api/v1/exports/catalog`） |
+| `export-status` | `GET /api/v1/exports/{id}` |
 
 两者必须调用同一用例；契约测试断言同一请求在两种入口返回一致。

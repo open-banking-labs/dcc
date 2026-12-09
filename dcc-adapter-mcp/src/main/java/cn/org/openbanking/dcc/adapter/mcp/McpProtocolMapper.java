@@ -7,6 +7,7 @@ import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
+import cn.org.openbanking.dcc.app.export.ExportUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
@@ -23,6 +24,7 @@ import cn.org.openbanking.dcc.client.MapRequest;
 import cn.org.openbanking.dcc.client.MapResponse;
 import cn.org.openbanking.dcc.client.SearchResponse;
 import cn.org.openbanking.dcc.client.ValidateResponse;
+import cn.org.openbanking.dcc.domain.export.ExportJob;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
@@ -30,6 +32,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -92,6 +95,23 @@ public final class McpProtocolMapper {
 
     public DriftUseCase.Command driftCommand(DriftRequest request) {
         return new DriftUseCase.Command(request.applicationCode());
+    }
+
+    public ExportUseCase.Command exportCommand(String type, String format, String templateCode,
+                                               String applicationCode, List<String> codes, String dialect) {
+        return new ExportUseCase.Command(type, format, templateCode, applicationCode, codes, dialect);
+    }
+
+    public Map<String, Object> exportJob(ExportJob job) {
+        return Map.of("id", job.id().toString(), "status", job.status().name());
+    }
+
+    public Map<String, Object> exportStatus(ExportJob job) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", job.id().toString());
+        result.put("status", job.status().name());
+        result.put("fileName", job.fileName());
+        return result;
     }
 
     public SearchResponse search(cn.org.openbanking.dcc.app.search.SearchUseCase.Result result) {

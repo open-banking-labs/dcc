@@ -8,7 +8,7 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
-import cn.org.openbanking.dcc.domain.export.ExportDialect;
+import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
 import cn.org.openbanking.dcc.domain.export.ExportScope;
 import cn.org.openbanking.dcc.domain.export.ExportType;
@@ -20,6 +20,12 @@ import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
 import cn.org.openbanking.dcc.domain.shared.Sensitivity;
+import cn.org.openbanking.dcc.generator.dialect.MySqlDialect;
+import cn.org.openbanking.dcc.generator.dialect.OracleDialect;
+import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
+import cn.org.openbanking.dcc.generator.dialect.TiDbDialect;
+import cn.org.openbanking.dcc.generator.dialect.OceanBaseDialect;
+import java.util.List;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +33,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -69,7 +74,9 @@ class ExportRendererAdapterTest {
                 Sensitivity.INTERNAL, LifecycleStatus.ACTIVE);
         when(concepts.findByCode(GeneratorFixture.ENTITY)).thenReturn(Optional.of(concept));
         when(references.countFrom(eq(ReferenceKind.ENTITY), any(Code.class))).thenReturn(2);
-        renderer = new ExportRendererAdapter(materializations, entities, dictionaries, concepts, references);
+        DialectRegistry dialects = new DialectRegistry(List.of(new PostgreSqlDialect(), new MySqlDialect(),
+                new OracleDialect(), new TiDbDialect(), new OceanBaseDialect()));
+        renderer = new ExportRendererAdapter(materializations, entities, dictionaries, concepts, references, dialects);
     }
 
     @Test
@@ -132,13 +139,25 @@ class ExportRendererAdapterTest {
 
     @Test
     void ddlMergesTableCarriersWithScopeAndModelHeader() {
-        RenderedExport file = renderer.renderDdl(ExportScope.tenant(), ExportDialect.POSTGRESQL);
+        RenderedExport file = renderer.renderDdl(ExportScope.tenant(), "POSTGRESQL");
         String sql = text(file);
 
         assertThat(file.fileName()).isEqualTo("ddl.sql");
         assertThat(sql).contains("POSTGRESQL", "范围：整个租户", "model@sha256:" + fixture.entity.contentHash());
         assertThat(sql).contains("CREATE TABLE \"crm\".\"customer\" (", "PRIMARY KEY (\"id\")");
         assertThat(sql).doesNotContain("POST /customers\nCREATE TABLE");
+    }
+
+    @Test
+    void ddlRendersTheDialectNamedByTheStoredCode() {
+        RenderedExport file = renderer.renderDdl(ExportScope.tenant(), "MYSQL");
+        String sql = text(file);
+
+        assertThat(sql).contains("-- DCC DDL export (MYSQL)", "CREATE TABLE `crm`.`customer` (",
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+        assertThat(org.assertj.core.api.Assertions.catchThrowable(() ->
+                renderer.renderDdl(ExportScope.tenant(), "DB2")))
+                .isInstanceOf(cn.org.openbanking.dcc.domain.shared.ValidationFailedException.class);
     }
 
     @Test
@@ -150,7 +169,7 @@ class ExportRendererAdapterTest {
         assertThat(empty).doesNotContain("POST /customers");
 
         String ddl = text(renderer.renderDdl(ExportScope.codes(List.of(GeneratorFixture.ENTITY.value())),
-                ExportDialect.POSTGRESQL));
+                "POSTGRESQL"));
         assertThat(ddl).contains("CREATE TABLE");
     }
 

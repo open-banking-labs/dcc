@@ -236,6 +236,7 @@ export interface ExportCatalog {
 export interface ExportCreateRequest {
   type: string
   format: string
+  dialect?: string
   templateCode?: string
   applicationCode?: string
   codes?: string[]
@@ -245,6 +246,7 @@ export interface ExportJob {
   exportId: string
   type: string
   format: string
+  dialectCode: string
   templateCode: string
   applicationCode: string | null
   codes: string[]

@@ -4,7 +4,8 @@ import cn.org.openbanking.dcc.app.export.ExportRenderer;
 import cn.org.openbanking.dcc.app.export.ExportUseCase;
 import cn.org.openbanking.dcc.app.export.RenderedExport;
 import cn.org.openbanking.dcc.app.support.AppFixture;
-import cn.org.openbanking.dcc.domain.export.ExportDialect;
+import cn.org.openbanking.dcc.domain.export.DialectRegistry;
+import cn.org.openbanking.dcc.domain.export.SqlDialect;
 import cn.org.openbanking.dcc.domain.export.ExportFileStore;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
 import cn.org.openbanking.dcc.domain.export.ExportJob;
@@ -17,6 +18,7 @@ import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.shared.Code;
+import cn.org.openbanking.dcc.domain.shared.DataType;
 import cn.org.openbanking.dcc.domain.shared.ConflictException;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ErrorCode;
@@ -56,6 +58,7 @@ class ExportUseCaseTest {
     private final AppFixture fixture = new AppFixture();
     private final AtomicReference<TenantId> current = new AtomicReference<>(fixture.tenants.current());
     private final FakeJobStore jobs = new FakeJobStore(current);
+    private final AtomicReference<String> lastDialect = new AtomicReference<>();
 
     @Test
     void catalogListsThreeTypesFormatsTemplatesApplicationsAndCounts() {
@@ -75,6 +78,10 @@ class ExportUseCaseTest {
         assertThat(catalog.counts().dictionaries()).isEqualTo(3);
         assertThat(catalog.counts().entities()).isEqualTo(1);
         assertThat(catalog.counts().apis()).isEqualTo(1);
+        assertThat(catalog.types().stream().filter(type -> type.type() == ExportType.DDL).findFirst()
+                .orElseThrow().dialects()).extracting(ExportUseCase.Catalog.DialectView::code)
+                .containsExactly("MYSQL", "POSTGRESQL");
+        assertThat(catalog.types().get(0).dialects()).isEmpty();
 
         ExportUseCase.Catalog filtered = useCase.catalog("crm");
         assertThat(filtered.counts().apis()).isEqualTo(1);
@@ -90,12 +97,29 @@ class ExportUseCaseTest {
                 .extracting(error -> ((DomainException) error).errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThatThrownBy(() -> create(useCase, "DICTIONARY", "MARKDOWN", null, null, null, null))
                 .isInstanceOf(ValidationFailedException.class);
-        assertThatThrownBy(() -> create(useCase, "DDL", "SQL", null, null, null, "MYSQL"))
-                .isInstanceOf(ValidationFailedException.class);
+        assertThat(create(useCase, "DDL", "SQL", null, null, null, "MYSQL").dialectCode())
+                .isEqualTo("MYSQL");
         assertThatThrownBy(() -> create(useCase, "API_DOC", "MARKDOWN", "custom", null, null, null))
                 .isInstanceOf(ValidationFailedException.class);
         assertThatThrownBy(() -> create(useCase, "NOPE", "MARKDOWN", null, null, null, null))
                 .isInstanceOf(ValidationFailedException.class);
+        assertThatThrownBy(() -> create(useCase, "DDL", "SQL", null, null, null, "DB2"))
+                .isInstanceOf(ValidationFailedException.class)
+                .satisfies(error -> assertThat(((DomainException) error).details())
+                        .containsEntry("supported", List.of("MYSQL", "POSTGRESQL")));
+    }
+
+    @Test
+    void ddlJobKeepsDialectCodeAndRendersWithIt() {
+        DeferredExecutor executor = new DeferredExecutor();
+        ExportUseCase useCase = useCase(executor, scope -> rendered("api.md"));
+
+        ExportJob job = create(useCase, "DDL", "SQL", null, null, null, "mysql");
+
+        assertThat(job.dialectCode()).isEqualTo("MYSQL");
+        executor.runAll();
+        assertThat(lastDialect.get()).isEqualTo("MYSQL");
+        assertThat(useCase.get(job.id()).dialectCode()).isEqualTo("MYSQL");
     }
 
     @Test
@@ -206,7 +230,8 @@ class ExportUseCaseTest {
             }
 
             @Override
-            public RenderedExport renderDdl(ExportScope scope, ExportDialect dialect) {
+            public RenderedExport renderDdl(ExportScope scope, String dialectCode) {
+                lastDialect.set(dialectCode);
                 return beforeRender.apply(scope);
             }
         };
@@ -230,7 +255,40 @@ class ExportUseCaseTest {
             }
         };
         return new ExportUseCase(jobs, renderer, files, fixture.materializations, fixture.dictionaries,
-                fixture.entities, () -> UUID.randomUUID(), current::get, executor);
+                fixture.entities, () -> UUID.randomUUID(), current::get, executor, registry());
+    }
+
+    private static DialectRegistry registry() {
+        return new DialectRegistry(List.of(dialect("MYSQL"), dialect("POSTGRESQL")));
+    }
+
+    private static SqlDialect dialect(String code) {
+        return new SqlDialect() {
+            @Override
+            public String code() {
+                return code;
+            }
+
+            @Override
+            public String displayName() {
+                return code;
+            }
+
+            @Override
+            public String quote(String identifier) {
+                return "\"" + identifier + "\"";
+            }
+
+            @Override
+            public String columnType(DataType type, Integer length, Integer precision, Integer scale) {
+                return "varchar";
+            }
+
+            @Override
+            public String tableSuffix(String schema, String table) {
+                return "";
+            }
+        };
     }
 
     private Materialization materialization(String suffix, TargetKind kind, String targetName) {

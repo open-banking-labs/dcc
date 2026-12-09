@@ -3,7 +3,7 @@ package cn.org.openbanking.dcc.app.export;
 import cn.org.openbanking.dcc.app.IdGenerator;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
-import cn.org.openbanking.dcc.domain.export.ExportDialect;
+import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFileStore;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
 import cn.org.openbanking.dcc.domain.export.ExportJob;
@@ -47,8 +47,11 @@ public class ExportUseCase {
     public record Catalog(List<TypeView> types, List<FormatView> formats, List<TemplateView> templates,
                           List<ApplicationView> applications, Counts counts) {
 
-        public record TypeView(ExportType type, List<ExportFormat> formats, List<ExportDialect> dialects,
+        public record TypeView(ExportType type, List<ExportFormat> formats, List<DialectView> dialects,
                                String templateCode) {
+        }
+
+        public record DialectView(String code, String displayName) {
         }
 
         public record FormatView(ExportFormat format, String extension, String mediaType) {
@@ -73,11 +76,12 @@ public class ExportUseCase {
     private final IdGenerator ids;
     private final TenantProvider tenants;
     private final TaskExecutor executor;
+    private final DialectRegistry dialects;
 
     public ExportUseCase(ExportJobStore jobs, ExportRenderer renderer, ExportFileStore files,
                          MaterializationStore materializations, DictionaryRepository dictionaries,
                          EntityRepository entities, IdGenerator ids, TenantProvider tenants,
-                         TaskExecutor executor) {
+                         TaskExecutor executor, DialectRegistry dialects) {
         this.jobs = jobs;
         this.renderer = renderer;
         this.files = files;
@@ -87,6 +91,7 @@ public class ExportUseCase {
         this.ids = ids;
         this.tenants = tenants;
         this.executor = executor;
+        this.dialects = dialects;
     }
 
     @Transactional(readOnly = true)
@@ -130,7 +135,7 @@ public class ExportUseCase {
 
         return new Catalog(
                 java.util.Arrays.stream(ExportType.values())
-                        .map(type -> new Catalog.TypeView(type, type.formats(), type.dialects(),
+                        .map(type -> new Catalog.TypeView(type, type.formats(), dialectViews(type),
                                 type.templateCode()))
                         .toList(),
                 java.util.Arrays.stream(ExportFormat.values())
@@ -150,13 +155,11 @@ public class ExportUseCase {
         if (!type.formats().contains(format)) {
             throw new ValidationFailedException("format " + format + " is not supported for " + type, "format");
         }
-        ExportDialect dialect = null;
+        String dialectCode = ExportJob.DEFAULT_DIALECT;
         if (type == ExportType.DDL) {
-            dialect = command.dialect() == null || command.dialect().isBlank()
-                    ? ExportDialect.POSTGRESQL : parse(ExportDialect.class, command.dialect(), "dialect");
-            if (!type.dialects().contains(dialect)) {
-                throw new ValidationFailedException("dialect is not supported: " + dialect, "dialect");
-            }
+            String requested = command.dialect() == null || command.dialect().isBlank()
+                    ? ExportJob.DEFAULT_DIALECT : command.dialect();
+            dialectCode = dialects.require(requested).code();
         }
         if (command.templateCode() != null && !command.templateCode().isBlank()
                 && !command.templateCode().equals(type.templateCode())) {
@@ -164,7 +167,7 @@ public class ExportUseCase {
         }
         ExportScope scope = ExportScope.of(command.applicationCode(), command.codes());
         TenantId tenant = tenants.current();
-        ExportJob job = ExportJob.create(ids.next(), tenant, type, format, scope, Instant.now());
+        ExportJob job = ExportJob.create(ids.next(), tenant, type, format, scope, dialectCode, Instant.now());
         jobs.save(job);
         executor.execute(() -> execute(job));
         return job;
@@ -203,14 +206,14 @@ public class ExportUseCase {
             running = jobs.save(job.start());
         } catch (RuntimeException error) {
             jobs.save(ExportJob.restore(job.id(), job.tenant(), job.type(), job.format(), job.scope(),
-                    ExportStatus.FAILED, null, message(error), job.createdAt()));
+                    job.dialectCode(), ExportStatus.FAILED, null, message(error), job.createdAt()));
             return;
         }
         try {
             RenderedExport rendered = switch (job.type()) {
                 case API_DOC -> renderer.renderApiDoc(job.scope(), job.format());
                 case DICTIONARY -> renderer.renderDictionary(job.scope());
-                case DDL -> renderer.renderDdl(job.scope(), ExportDialect.POSTGRESQL);
+                case DDL -> renderer.renderDdl(job.scope(), job.dialectCode());
             };
             String fileName = job.id() + "-" + rendered.fileName();
             files.save(fileName, rendered.bytes());
@@ -218,6 +221,15 @@ public class ExportUseCase {
         } catch (RuntimeException error) {
             jobs.save(running.fail(message(error)));
         }
+    }
+
+    private List<Catalog.DialectView> dialectViews(ExportType type) {
+        if (type != ExportType.DDL) {
+            return List.of();
+        }
+        return dialects.all().stream()
+                .map(dialect -> new Catalog.DialectView(dialect.code(), dialect.displayName()))
+                .toList();
     }
 
     private static String message(RuntimeException error) {

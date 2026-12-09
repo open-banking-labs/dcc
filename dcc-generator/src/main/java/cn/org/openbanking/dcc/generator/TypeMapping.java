@@ -1,30 +1,21 @@
 package cn.org.openbanking.dcc.generator;
 
+import cn.org.openbanking.dcc.domain.export.SqlDialect;
 import cn.org.openbanking.dcc.domain.shared.DataType;
+import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
 
-/** Logical DataType to PostgreSQL SQL, Java and OpenAPI 3.1 scalar mappings. */
+/** Logical DataType to SQL, Java and OpenAPI 3.1 scalar mappings. */
 public final class TypeMapping {
+
+    /** Historical SQL output; dialect-aware callers use SqlDialect.columnType directly. */
+    private static final SqlDialect DEFAULT_SQL_DIALECT = new PostgreSqlDialect();
 
     private TypeMapping() {
     }
 
     /** SQL type including STRING length and DECIMAL precision/scale. */
     public static String sql(DataType type, Integer length, Integer precision, Integer scale) {
-        if (type == null) {
-            return "varchar";
-        }
-        return switch (type) {
-            case STRING, ENUM -> length == null ? "varchar" : "varchar(" + length + ")";
-            case INTEGER -> "integer";
-            case LONG -> "bigint";
-            case DECIMAL -> precision == null ? "numeric"
-                    : scale == null ? "numeric(" + precision + ")" : "numeric(" + precision + "," + scale + ")";
-            case BOOLEAN -> "boolean";
-            case DATE -> "date";
-            case DATETIME -> "timestamp";
-            case UUID -> "uuid";
-            case JSON -> "jsonb";
-        };
+        return DEFAULT_SQL_DIALECT.columnType(type, length, precision, scale);
     }
 
     public static String sql(DataType type) {

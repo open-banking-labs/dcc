@@ -4,6 +4,7 @@ import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
+import cn.org.openbanking.dcc.app.export.ExportUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /** One tool per Agent decision point. Every tool delegates to the same dcc-app use case as REST. */
@@ -33,11 +35,12 @@ public final class DccTools {
     private final GenerateUseCase generate;
     private final ImpactUseCase impact;
     private final DriftUseCase drift;
+    private final ExportUseCase exports;
     private final McpProtocolMapper mapper;
 
     public DccTools(SearchUseCase search, DescribeUseCase describe, ValidateUseCase validate, ApplyUseCase apply,
                     MapUseCase map, GenerateUseCase generate, ImpactUseCase impact, DriftUseCase drift,
-                    McpProtocolMapper mapper) {
+                    ExportUseCase exports, McpProtocolMapper mapper) {
         this.search = search;
         this.describe = describe;
         this.validate = validate;
@@ -46,6 +49,7 @@ public final class DccTools {
         this.generate = generate;
         this.impact = impact;
         this.drift = drift;
+        this.exports = exports;
         this.mapper = mapper;
     }
 
@@ -193,6 +197,32 @@ public final class DccTools {
             """)
     public Object drift(@McpToolParam(description = "应用 code，如 crm", required = true) String applicationCode) {
         return call(() -> mapper.drift(drift.execute(mapper.driftCommand(new DriftRequest(applicationCode)))));
+    }
+
+    @McpTool(name = "export", description = """
+            什么时候用：要把字典、接口文档或 DDL 导出成文件时；创建后立即返回，渲染在后台进行。
+            什么时候不用：只想看支持哪些类型/格式/方言 → GET /api/v1/exports/catalog；查已有任务 → export-status。
+            一个示例：{"type":"DDL","format":"SQL","applicationCode":"crm","dialect":"MYSQL"}
+            错误码：VALIDATION_FAILED。dialect 只用于 DDL，取值是 catalog 动态返回的 code，留空为 POSTGRESQL。
+            """)
+    public Object export(@McpToolParam(description = "API_DOC/DICTIONARY/DDL", required = true) String type,
+                         @McpToolParam(description = "导出格式，DDL 只能是 SQL", required = true) String format,
+                         @McpToolParam(description = "可选应用 code，留空为整个租户") String applicationCode,
+                         @McpToolParam(description = "可选 code 列表，留空为整个租户") List<String> codes,
+                         @McpToolParam(description = "DDL 方言 code，来自 /exports/catalog") String dialect,
+                         @McpToolParam(description = "可选模板 code，留空用类型默认模板") String templateCode) {
+        return call(() -> mapper.exportJob(exports.create(mapper.exportCommand(type, format, templateCode,
+                applicationCode, codes, dialect))));
+    }
+
+    @McpTool(name = "export-status", description = """
+            什么时候用：拿到 export 返回的 id 后轮询状态，成功时读取 fileName。
+            什么时候不用：还没创建任务；要下载文件内容 → GET /api/v1/exports/{id}/file。
+            一个示例：{"id":"5c1e..."}
+            错误码：NOT_FOUND、VALIDATION_FAILED（id 非法）。status 为 PENDING/RUNNING/SUCCEEDED/FAILED。
+            """)
+    public Object exportStatus(@McpToolParam(description = "export 返回的任务 id", required = true) String id) {
+        return call(() -> mapper.exportStatus(exports.get(UUID.fromString(id))));
     }
 
     private static Object call(Supplier<Object> action) {

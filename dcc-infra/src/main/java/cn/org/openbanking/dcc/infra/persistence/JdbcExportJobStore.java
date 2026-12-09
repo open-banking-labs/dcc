@@ -1,6 +1,5 @@
 package cn.org.openbanking.dcc.infra.persistence;
 
-import cn.org.openbanking.dcc.domain.export.ExportDialect;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
 import cn.org.openbanking.dcc.domain.export.ExportJob;
 import cn.org.openbanking.dcc.domain.export.ExportJobStore;
@@ -26,7 +25,8 @@ import java.util.UUID;
 public class JdbcExportJobStore implements ExportJobStore {
 
     private static final String COLUMNS =
-            "id, tenant_id, type, format, application_code, codes, all_scope, status, file_name, error, created_at";
+            "id, tenant_id, type, format, application_code, codes, all_scope, dialect_code, "
+                    + "status, file_name, error, created_at";
 
     private final JdbcTemplate jdbc;
     private final TenantProvider tenants;
@@ -44,11 +44,12 @@ public class JdbcExportJobStore implements ExportJobStore {
         }
         List<Object> values = values(job, tenant);
         int updated = jdbc.update("update export_job set type = ?, format = ?, application_code = ?, codes = ?, "
-                        + "all_scope = ?, status = ?, file_name = ?, error = ? where id = ? and tenant_id = ?",
+                        + "all_scope = ?, dialect_code = ?, status = ?, file_name = ?, error = ? "
+                        + "where id = ? and tenant_id = ?",
                 values.get(2), values.get(3), values.get(4), values.get(5), values.get(6), values.get(7),
-                values.get(8), values.get(9), job.id(), tenant.value());
+                values.get(8), values.get(9), values.get(10), job.id(), tenant.value());
         if (updated == 0) {
-            jdbc.update("insert into export_job (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            jdbc.update("insert into export_job (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     values.toArray());
         }
         return job;
@@ -70,8 +71,8 @@ public class JdbcExportJobStore implements ExportJobStore {
         ExportScope scope = job.scope();
         return Arrays.asList(
                 job.id(), tenant.value(), job.type().name(), job.format().name(), scope.applicationCode(),
-                String.join("\n", scope.codes()), scope.all(), job.status().name(), job.fileName(), job.error(),
-                Timestamp.from(job.createdAt()));
+                String.join("\n", scope.codes()), scope.all(), job.dialectCode(), job.status().name(),
+                job.fileName(), job.error(), Timestamp.from(job.createdAt()));
     }
 
     private ExportJob map(ResultSet rs, int rowNum) throws SQLException {
@@ -84,6 +85,7 @@ public class JdbcExportJobStore implements ExportJobStore {
                 ExportType.valueOf(rs.getString("type")),
                 ExportFormat.valueOf(rs.getString("format")),
                 scope,
+                rs.getString("dialect_code"),
                 ExportStatus.valueOf(rs.getString("status")),
                 rs.getString("file_name"),
                 rs.getString("error"),

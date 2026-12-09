@@ -48,9 +48,27 @@ class ExportRestTest {
                 .andExpect(jsonPath("$.types.length()").value(3))
                 .andExpect(jsonPath("$.formats.length()").value(5))
                 .andExpect(jsonPath("$.templates.length()").value(3))
+                .andExpect(jsonPath("$.types[2].dialects.length()").value(5))
+                .andExpect(jsonPath("$.types[2].dialects[0]").value("MYSQL"))
+                .andExpect(jsonPath("$.types[0].dialects.length()").value(0))
                 .andExpect(jsonPath("$.counts.apis").isNumber())
                 .andExpect(jsonPath("$.counts.dictionaries").isNumber())
                 .andExpect(jsonPath("$.counts.entities").isNumber());
+    }
+
+    @Test
+    void ddlJobStoresTheRequestedDialectCode() throws Exception {
+        mvc.perform(post("/api/v1/exports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("type", "DDL", "format", "SQL", "dialect", "MYSQL"))))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.dialectCode").value("MYSQL"));
+
+        mvc.perform(post("/api/v1/exports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("type", "DDL", "format", "SQL", "dialect", "NOPE"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.supported[0]").value("MYSQL"));
     }
 
     @Test

@@ -25,8 +25,4 @@ public enum ExportType {
             case DDL -> List.of(ExportFormat.SQL);
         };
     }
-
-    public List<ExportDialect> dialects() {
-        return this == DDL ? List.of(ExportDialect.POSTGRESQL) : List.of();
-    }
 }

@@ -8,9 +8,10 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
-import cn.org.openbanking.dcc.domain.export.ExportDialect;
+import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
 import cn.org.openbanking.dcc.domain.export.ExportScope;
+import cn.org.openbanking.dcc.domain.export.SqlDialect;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
@@ -54,16 +55,18 @@ public class ExportRendererAdapter implements ExportRenderer {
     private final DictionaryRepository dictionaries;
     private final ConceptRepository concepts;
     private final ReferenceCounter references;
+    private final DialectRegistry dialects;
     private final ArtifactGenerator generator = new ArtifactGenerator();
 
     public ExportRendererAdapter(MaterializationStore materializations, EntityRepository entities,
                                  DictionaryRepository dictionaries, ConceptRepository concepts,
-                                 ReferenceCounter references) {
+                                 ReferenceCounter references, DialectRegistry dialects) {
         this.materializations = materializations;
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.concepts = concepts;
         this.references = references;
+        this.dialects = dialects;
     }
 
     @Override
@@ -84,18 +87,16 @@ public class ExportRendererAdapter implements ExportRenderer {
     }
 
     @Override
-    public RenderedExport renderDdl(ExportScope scope, ExportDialect dialect) {
-        if (dialect != ExportDialect.POSTGRESQL) {
-            throw new ValidationFailedException("Unsupported DDL dialect: " + dialect, "dialect");
-        }
-        StringBuilder sql = new StringBuilder("-- DCC DDL export (POSTGRESQL)\n")
+    public RenderedExport renderDdl(ExportScope scope, String dialectCode) {
+        SqlDialect dialect = dialects.require(dialectCode);
+        StringBuilder sql = new StringBuilder("-- DCC DDL export (" + dialect.code() + ")\n")
                 .append("-- 范围：").append(scope.description()).append('\n');
         for (Materialization carrier : carriers(scope, TargetKind.TABLE)) {
             LogicalEntity entity = entity(carrier);
             sql.append("-- model@sha256:").append(entity.code().value()).append('@')
                     .append(entity.contentHash()).append('\n');
             GenerationInput input = new GenerationInput(entity, carrier, dictionaries(entity));
-            sql.append(generator.generate(input, Format.DDL).content()).append('\n');
+            sql.append(generator.generate(input, Format.DDL, dialect).content()).append('\n');
         }
         return text("ddl.sql", sql.toString());
     }

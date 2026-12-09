@@ -1,6 +1,5 @@
 package cn.org.openbanking.dcc.app.export;
 
-import cn.org.openbanking.dcc.domain.export.ExportDialect;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
 import cn.org.openbanking.dcc.domain.export.ExportScope;
 
@@ -11,5 +10,6 @@ public interface ExportRenderer {
 
     RenderedExport renderDictionary(ExportScope scope);
 
-    RenderedExport renderDdl(ExportScope scope, ExportDialect dialect);
+    /** Resolves the stored dialect code through the registry; no enum travels through app. */
+    RenderedExport renderDdl(ExportScope scope, String dialectCode);
 }
