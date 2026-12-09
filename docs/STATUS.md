@@ -20,7 +20,7 @@
 | Docker 打包 | 可用 | 首尔机镜像 + compose（Postgres） |
 | Go CLI | 可用 | 首尔机构建，对 18081 实例 map/generate 成功 |
 | 鉴权 | 可用 | dev/jwt 双模式，5 个安全测试 |
-| 漂移 / @MetaRef | 可用 | 3 类漂移 + 注解校验器测试 |
+| 漂移 / @MetaRef | 可用 | 元数据 3 类 + 目标库表/列漂移 + 注解校验器 |
 | E2E | 可用 | Playwright 4 用例通过 |
 | CI | 已写 | GitHub Actions 四个 job，本机逐项复现 |
 

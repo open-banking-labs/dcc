@@ -16,7 +16,7 @@ export function AsyncView<T>({
   emptyDescription?: string
   isEmpty?: (data: T) => boolean
 }) {
-  if (state.loading) return <div className="rounded-md border border-slate-200 bg-white p-3"><Loading /></div>
+  if (state.loading) return <div className="rounded-md border border-border bg-card p-3"><Loading /></div>
   if (state.error) return <ApiErrorView error={state.error} onRetry={state.reload} />
   if (state.data === null) return null
   if (isEmpty(state.data)) {

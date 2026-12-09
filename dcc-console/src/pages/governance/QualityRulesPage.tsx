@@ -84,7 +84,7 @@ export default function QualityRulesPage() {
     { header: '目标', cell: (rule) => <span className="font-mono">{rule.target}</span> },
     { header: '类型', cell: (rule) => <Badge>{rule.type}</Badge> },
     { header: '级别', cell: (rule) => <Badge tone={rule.severity === 'ERROR' ? 'red' : 'amber'}>{rule.severity}</Badge> },
-    { header: '表达式', cell: (rule) => <span className="font-mono text-[11px] text-slate-500">{rule.expression || '—'}</span> },
+    { header: '表达式', cell: (rule) => <span className="font-mono text-[11px] text-muted-foreground">{rule.expression || '—'}</span> },
     {
       header: '操作',
       cell: (rule) => (

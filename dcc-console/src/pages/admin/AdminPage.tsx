@@ -5,6 +5,7 @@ import type { Invoice, TenantRow } from '../../api/types'
 import { ApiErrorView } from '../../components/ApiError'
 import { AsyncView } from '../../components/AsyncView'
 import { Badge, Button, Column, DataTable, Field, PageHeader, Panel, StatusBadge, TextInput } from '../../components/ui'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { useAsyncData } from '../../hooks/useAsyncData'
 
 const EMPTY_TENANT = { code: '', name: '', planCode: '' }
@@ -93,7 +94,7 @@ export default function AdminPage() {
   ]
 
   const invoiceColumns: Column<Invoice>[] = [
-    { header: 'ID', cell: (invoice) => <span className="font-mono text-[10px] text-slate-500">{invoice.id}</span> },
+    { header: 'ID', cell: (invoice) => <span className="font-mono text-[10px] text-muted-foreground">{invoice.id}</span> },
     { header: '期间', cell: (invoice) => <span className="font-mono">{invoice.period}</span> },
     {
       header: '账单行',
@@ -134,7 +135,12 @@ export default function AdminPage() {
             </AsyncView>
           </Panel>
 
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <Tabs defaultValue="usage" className="space-y-3">
+            <TabsList>
+              <TabsTrigger value="usage">租户用量</TabsTrigger>
+              <TabsTrigger value="invoices">账单</TabsTrigger>
+            </TabsList>
+            <TabsContent value="usage">
             <Panel title="租户用量" subtitle="GET /api/admin/tenants/{code}/usage?period=">
               <form onSubmit={queryUsage} className="mb-3 flex flex-wrap items-end gap-2">
                 <Field label="期间 period" className="min-w-40 flex-1">
@@ -150,7 +156,8 @@ export default function AdminPage() {
                 {(data) => <DataTable columns={usageColumns} rows={Object.entries(data)} rowKey={(entry) => entry[0]} />}
               </AsyncView>
             </Panel>
-
+            </TabsContent>
+            <TabsContent value="invoices">
             <Panel
               title="账单"
               subtitle="POST / GET /api/admin/tenants/{code}/invoices"
@@ -162,7 +169,8 @@ export default function AdminPage() {
                 {(data) => <DataTable columns={invoiceColumns} rows={data} rowKey={(invoice) => invoice.id} />}
               </AsyncView>
             </Panel>
-          </div>
+            </TabsContent>
+          </Tabs>
         </div>
 
         <Panel title="创建租户" subtitle="POST /api/admin/tenants">

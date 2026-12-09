@@ -49,7 +49,7 @@ export default function DictionaryDetailPage() {
                 )}
               </Panel>
               <Panel title="响应原文" subtitle="DescribeResponse" className="xl:col-span-2">
-                <pre className="max-h-[320px] overflow-auto rounded border border-slate-200 bg-slate-50 p-2 font-mono text-[10px] leading-4 text-slate-600">
+                <pre className="max-h-[320px] overflow-auto rounded border border-border bg-muted/40 p-2 font-mono text-[10px] leading-4 text-muted-foreground">
                   {JSON.stringify(detail, null, 2)}
                 </pre>
               </Panel>

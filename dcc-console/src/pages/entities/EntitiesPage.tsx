@@ -109,14 +109,14 @@ export default function EntitiesPage() {
     {
       header: '编码',
       cell: (entry) => (
-        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`/entities/${encodeURIComponent(entry.code)}`}>
+        <Link className="font-mono text-xs text-primary hover:underline" to={`/entities/${encodeURIComponent(entry.code)}`}>
           {entry.code}
         </Link>
       ),
     },
     { header: '名称', cell: (entry) => entry.name },
     { header: '当前版本', cell: (entry) => <span className="font-mono text-xs">{entry.version ?? '—'}</span> },
-    { header: '描述', cell: (entry) => <span className="text-xs text-slate-500">{entry.summary || '—'}</span> },
+    { header: '描述', cell: (entry) => <span className="text-xs text-muted-foreground">{entry.summary || '—'}</span> },
     { header: '状态', cell: (entry) => <StatusBadge value={entry.status} /> },
     { header: '物化数', cell: (entry) => <span className="font-mono text-xs">{entry.usageCount}</span> },
   ]
@@ -152,17 +152,17 @@ export default function EntitiesPage() {
 
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-[11px] font-medium text-slate-500">字段表</span>
+                <span className="text-[11px] font-medium text-muted-foreground">字段表</span>
                 <Button onClick={() => update('fields', [...form.fields, { ...EMPTY_ROW }])}>+ 添加字段</Button>
               </div>
               {form.fields.length === 0 ? (
-                <p className="text-[11px] text-slate-400">尚无字段；提交前由后端校验字段约束。</p>
+                <p className="text-[11px] text-muted-foreground/70">尚无字段；提交前由后端校验字段约束。</p>
               ) : (
                 <div className="space-y-2">
                   {form.fields.map((row, index) => (
-                    <div key={index} className="rounded border border-slate-200 bg-slate-50 p-2">
+                    <div key={index} className="rounded border border-border bg-muted/40 p-2">
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="font-mono text-[10px] text-slate-500">field[{index}]</span>
+                        <span className="font-mono text-[10px] text-muted-foreground">field[{index}]</span>
                         <Button onClick={() => update('fields', form.fields.filter((_, i) => i !== index))}>删除</Button>
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -181,9 +181,9 @@ export default function EntitiesPage() {
                         <SelectInput value={row.sensitivity} onChange={(e) => updateRow(index, 'sensitivity', e.target.value)}>
                           {SENSITIVITIES.map((value) => <option key={value} value={value}>{value}</option>)}
                         </SelectInput>
-                        <div className="flex items-center gap-3 text-[11px] text-slate-600">
-                          <label className="flex items-center gap-1"><input type="checkbox" checked={row.required} onChange={(e) => updateRow(index, 'required', e.target.checked)} className="accent-blue-600" />必填</label>
-                          <label className="flex items-center gap-1"><input type="checkbox" checked={row.identity} onChange={(e) => updateRow(index, 'identity', e.target.checked)} className="accent-blue-600" />主键</label>
+                        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                          <label className="flex items-center gap-1"><input type="checkbox" checked={row.required} onChange={(e) => updateRow(index, 'required', e.target.checked)} className="accent-primary" />必填</label>
+                          <label className="flex items-center gap-1"><input type="checkbox" checked={row.identity} onChange={(e) => updateRow(index, 'identity', e.target.checked)} className="accent-primary" />主键</label>
                         </div>
                       </div>
                     </div>
@@ -198,7 +198,7 @@ export default function EntitiesPage() {
           </form>
 
           {result && (
-            <div className="mt-3 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800">
+            <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
               <div className="flex flex-wrap items-center gap-2">
                 已创建 <span className="font-mono font-semibold">{result.code}</span>
                 <Badge tone="green">{result.status}</Badge>

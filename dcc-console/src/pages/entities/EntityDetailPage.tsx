@@ -4,6 +4,7 @@ import { api } from '../../api/endpoints'
 import type { DictionaryRef, FieldView } from '../../api/types'
 import { AsyncView } from '../../components/AsyncView'
 import { Badge, Button, KeyValue, PageHeader, Panel, StatusBadge } from '../../components/ui'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
 import { useAsyncData } from '../../hooks/useAsyncData'
 
 export default function EntityDetailPage() {
@@ -74,18 +75,18 @@ export default function EntityDetailPage() {
 
               <Panel title="字段表" subtitle="点击「约束」展开字典项定义">
                 {detail.fields.length === 0 ? (
-                  <p className="py-4 text-xs text-slate-500">该版本没有字段。</p>
+                  <p className="py-4 text-xs text-muted-foreground">该版本没有字段。</p>
                 ) : (
-                  <div className="overflow-x-auto rounded border border-slate-200">
-                    <table className="w-full border-collapse text-left text-xs">
-                      <thead className="bg-slate-100 text-[10px] uppercase tracking-wide text-slate-500">
-                        <tr>
+                  <div className="overflow-hidden rounded-md border border-border">
+                    <Table className="text-xs [&_th]:h-9 [&_th]:bg-muted/50 [&_th]:text-[11px] [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground">
+                      <TableHeader>
+                        <TableRow>
                           {['编码', '名称', '字典编码', '类型', '必填', '主键', '长度', '精度', '敏感级别', '约束'].map((header) => (
-                            <th key={header} className="whitespace-nowrap px-2.5 py-2 font-semibold">{header}</th>
+                            <TableHead key={header} className="px-2.5">{header}</TableHead>
                           ))}
-                        </tr>
-                      </thead>
-                      <tbody>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {detail.fields.map((field) => (
                           <FieldRows
                             key={field.code}
@@ -94,8 +95,8 @@ export default function EntityDetailPage() {
                             onToggle={() => setExpanded((current) => current === field.code ? null : field.code)}
                           />
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   </div>
                 )}
               </Panel>
@@ -103,12 +104,12 @@ export default function EntityDetailPage() {
 
             <Panel title="引用字典" subtitle="DescribeResponse.references">
               {detail.references.length === 0 ? (
-                <p className="py-3 text-xs text-slate-500">未引用字典项。</p>
+                <p className="py-3 text-xs text-muted-foreground">未引用字典项。</p>
               ) : (
                 <div className="space-y-2">
                   {detail.references.map((ref) => (
-                    <div key={ref.code} className="rounded border border-slate-200 bg-slate-50 p-2">
-                      <div className="font-mono text-xs text-blue-700">{ref.code}</div>
+                    <div key={ref.code} className="rounded border border-border bg-muted/40 p-2">
+                      <div className="font-mono text-xs text-primary">{ref.code}</div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         <Badge tone="blue">{ref.dataType}</Badge>
                         <Badge>{ref.required ? '必填' : '可选'}</Badge>
@@ -137,24 +138,24 @@ function FieldRows({
 }) {
   return (
     <>
-      <tr className="border-t border-slate-100 hover:bg-slate-50">
-        <td className="whitespace-nowrap px-2.5 py-2 font-mono text-xs">{field.code}</td>
-        <td className="whitespace-nowrap px-2.5 py-2">{field.name}</td>
-        <td className="whitespace-nowrap px-2.5 py-2 font-mono text-[11px] text-blue-700">{field.dictionaryCode ?? '—'}</td>
-        <td className="whitespace-nowrap px-2.5 py-2 font-mono text-[11px]">{field.dataType}</td>
-        <td className="px-2.5 py-2">{field.required ? '是' : '否'}</td>
-        <td className="px-2.5 py-2">{field.identity ? '是' : '否'}</td>
-        <td className="px-2.5 py-2 font-mono">{field.length ?? '—'}</td>
-        <td className="px-2.5 py-2 font-mono">{field.precision ?? '—'}{field.scale !== null ? `,${field.scale}` : ''}</td>
-        <td className="whitespace-nowrap px-2.5 py-2"><Badge>{field.sensitivity}</Badge></td>
-        <td className="px-2.5 py-2"><Button onClick={onToggle}>{expanded ? '收起' : '约束'}</Button></td>
-      </tr>
+      <TableRow className="align-top hover:bg-muted/40">
+        <TableCell className="whitespace-nowrap px-2.5 py-2 font-mono text-xs">{field.code}</TableCell>
+        <TableCell className="whitespace-nowrap px-2.5 py-2">{field.name}</TableCell>
+        <TableCell className="whitespace-nowrap px-2.5 py-2 font-mono text-[11px] text-primary">{field.dictionaryCode ?? '—'}</TableCell>
+        <TableCell className="whitespace-nowrap px-2.5 py-2 font-mono text-[11px]">{field.dataType}</TableCell>
+        <TableCell className="px-2.5 py-2">{field.required ? '是' : '否'}</TableCell>
+        <TableCell className="px-2.5 py-2">{field.identity ? '是' : '否'}</TableCell>
+        <TableCell className="px-2.5 py-2 font-mono">{field.length ?? '—'}</TableCell>
+        <TableCell className="px-2.5 py-2 font-mono">{field.precision ?? '—'}{field.scale !== null ? `,${field.scale}` : ''}</TableCell>
+        <TableCell className="whitespace-nowrap px-2.5 py-2"><Badge>{field.sensitivity}</Badge></TableCell>
+        <TableCell className="px-2.5 py-2"><Button onClick={onToggle}>{expanded ? '收起' : '约束'}</Button></TableCell>
+      </TableRow>
       {expanded && (
-        <tr className="border-t border-slate-200 bg-slate-50">
-          <td colSpan={10} className="px-3 py-3">
+        <TableRow className="border-t bg-muted/40">
+          <TableCell colSpan={10} className="px-3 py-3">
             <ConstraintDetail field={field} />
-          </td>
-        </tr>
+          </TableCell>
+        </TableRow>
       )}
     </>
   )
@@ -164,7 +165,7 @@ function ConstraintDetail({ field }: { field: FieldView }) {
   const ref: DictionaryRef | null = field.dictionary
   if (!ref) {
     return (
-      <div className="text-xs text-slate-600">
+      <div className="text-xs text-muted-foreground">
         <p>字段为内联类型：{field.dataType}。无字典约束可展开。</p>
         {field.derivedExpression && <p className="mt-1 font-mono text-[11px]">派生表达式：{field.derivedExpression}</p>}
       </div>

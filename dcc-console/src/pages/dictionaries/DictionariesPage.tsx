@@ -89,13 +89,13 @@ export default function DictionariesPage() {
     {
       header: '编码',
       cell: (entry) => (
-        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`/dictionaries/${encodeURIComponent(entry.code)}`}>
+        <Link className="font-mono text-xs text-primary hover:underline" to={`/dictionaries/${encodeURIComponent(entry.code)}`}>
           {entry.code}
         </Link>
       ),
     },
     { header: '名称', cell: (entry) => entry.name },
-    { header: '摘要', cell: (entry) => <span className="font-mono text-[11px] text-slate-500">{entry.summary || '—'}</span> },
+    { header: '摘要', cell: (entry) => <span className="font-mono text-[11px] text-muted-foreground">{entry.summary || '—'}</span> },
     { header: '状态', cell: (entry) => <StatusBadge value={entry.status} /> },
     { header: '引用', cell: (entry) => <span className="font-mono text-xs">{entry.usageCount}</span> },
   ]
@@ -142,18 +142,18 @@ export default function DictionariesPage() {
               <Field label="小数位"><TextInput inputMode="numeric" value={form.scale} onChange={(e) => update('scale', e.target.value)} placeholder="—" /></Field>
             </div>
             <Field label="模式 / 正则"><TextInput value={form.pattern} onChange={(e) => update('pattern', e.target.value)} placeholder="^1[3-9]\\d{9}$" className="font-mono" /></Field>
-            <label className="flex items-center gap-2 text-xs text-slate-700">
-              <input type="checkbox" checked={form.required} onChange={(e) => update('required', e.target.checked)} className="accent-blue-600" />
+            <label className="flex items-center gap-2 text-xs text-foreground/90">
+              <input type="checkbox" checked={form.required} onChange={(e) => update('required', e.target.checked)} className="accent-primary" />
               必填
             </label>
 
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-[11px] font-medium text-slate-500">枚举值</span>
+                <span className="text-[11px] font-medium text-muted-foreground">枚举值</span>
                 <Button onClick={() => update('enumValues', [...form.enumValues, { code: '', label: '' }])}>+ 添加</Button>
               </div>
               {form.enumValues.length === 0 ? (
-                <p className="text-[11px] text-slate-400">非枚举类型可留空</p>
+                <p className="text-[11px] text-muted-foreground/70">非枚举类型可留空</p>
               ) : (
                 <div className="space-y-1.5">
                   {form.enumValues.map((row, index) => (
@@ -182,7 +182,7 @@ export default function DictionariesPage() {
           </form>
 
           {result && (
-            <div className="mt-3 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800">
+            <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
               已创建 <span className="font-mono font-semibold">{result.code}</span>
               <Badge tone="green" className="ml-2">{result.status}</Badge>
             </div>

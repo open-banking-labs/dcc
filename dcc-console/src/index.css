@@ -1,29 +1,58 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './styles/theme.css';
 
-@theme {
-  --font-mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  html {
+    @apply overflow-x-hidden;
+  }
+  body {
+    @apply min-h-svh w-full bg-background text-foreground;
+  }
+  body[data-scroll-locked] {
+    overflow: unset !important;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  @media screen and (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
 }
 
-html,
-body,
-#root {
-  height: 100%;
+@utility no-scrollbar {
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-body {
-  margin: 0;
-  background: #f6f7f9;
-  color: #1e293b;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-size: 13px;
-  -webkit-font-smoothing: antialiased;
+/* GitHub 风格密度：默认宽松，紧凑模式收紧表格与卡片留白。 */
+:root {
+  --dcc-gap: 1rem;
+  --dcc-pad: 0.75rem;
+  --dcc-cell-y: 0.5rem;
+  --dcc-header-h: 3rem;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
+.density-compact {
+  --dcc-gap: 0.5rem;
+  --dcc-pad: 0.375rem;
+  --dcc-cell-y: 0.25rem;
+  --dcc-header-h: 2.25rem;
 }
 
 pre {
@@ -31,5 +60,5 @@ pre {
 }
 
 ::selection {
-  background: #cbd5e1;
+  background: color-mix(in oklch, var(--primary) 22%, transparent);
 }

@@ -70,13 +70,13 @@ export default function ConceptsPage() {
     {
       header: '编码',
       cell: (entry) => (
-        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`/concepts/${encodeURIComponent(entry.code)}`}>
+        <Link className="font-mono text-xs text-primary hover:underline" to={`/concepts/${encodeURIComponent(entry.code)}`}>
           {entry.code}
         </Link>
       ),
     },
     { header: '名称', cell: (entry) => entry.name },
-    { header: '定义', cell: (entry) => <span className="text-xs text-slate-500">{entry.summary || '—'}</span> },
+    { header: '定义', cell: (entry) => <span className="text-xs text-muted-foreground">{entry.summary || '—'}</span> },
     { header: '状态', cell: (entry) => <StatusBadge value={entry.status} /> },
     { header: '引用', cell: (entry) => <span className="font-mono text-xs">{entry.usageCount}</span> },
   ]
@@ -126,7 +126,7 @@ export default function ConceptsPage() {
           </form>
 
           {result && (
-            <div className="mt-3 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800">
+            <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
               <div className="flex flex-wrap items-center gap-2">
                 已创建 <span className="font-mono font-semibold">{result.code}</span>
                 <Badge tone="green">{result.status}</Badge>

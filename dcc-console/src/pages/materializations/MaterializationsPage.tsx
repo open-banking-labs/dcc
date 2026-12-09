@@ -111,11 +111,11 @@ export default function MaterializationsPage() {
   const artifactColumns: Column<MapResponse['artifacts'][number]>[] = [
     { header: '类型', cell: (item) => <Badge tone="blue">{item.kind}</Badge> },
     { header: '目标', cell: (item) => <span className="font-mono">{item.ref}</span> },
-    { header: '内容哈希', cell: (item) => <span className="font-mono text-[11px] text-slate-500">{item.contentHash}</span> },
+    { header: '内容哈希', cell: (item) => <span className="font-mono text-[11px] text-muted-foreground">{item.contentHash}</span> },
   ]
 
   const columns: Column<MaterializationEntry>[] = [
-    { header: 'ID', cell: (row) => <span className="font-mono text-[10px] text-slate-500">{row.id}</span> },
+    { header: 'ID', cell: (row) => <span className="font-mono text-[10px] text-muted-foreground">{row.id}</span> },
     { header: '实体版本', cell: (row) => <span className="font-mono">{row.entityCode}@{row.entityVersion}</span> },
     { header: '应用', cell: (row) => <span className="font-mono">{row.applicationCode}</span> },
     { header: '载体类型', cell: (row) => <Badge tone="blue">{row.targetKind}</Badge> },
@@ -169,7 +169,7 @@ export default function MaterializationsPage() {
 
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-500">字段映射</span>
+                <span className="text-[11px] font-medium text-muted-foreground">字段映射</span>
                 <div className="flex gap-2">
                   <Button onClick={loadFields}>载入实体字段</Button>
                   <Button onClick={() => update('mappings', [...form.mappings, { ...EMPTY_ROW }])}>+ 添加</Button>
@@ -177,17 +177,17 @@ export default function MaterializationsPage() {
               </div>
               <AsyncView state={entities} emptyTitle="暂无实体可映射" isEmpty={(data) => data.results.length === 0}>
                 {(data) => (
-                  <p className="text-[10px] leading-4 text-slate-400">已有实体：{data.results.map((item) => item.code).join('、')}</p>
+                  <p className="text-[10px] leading-4 text-muted-foreground/70">已有实体：{data.results.map((item) => item.code).join('、')}</p>
                 )}
               </AsyncView>
               {form.mappings.length === 0 ? (
-                <p className="text-[11px] text-slate-400">尚无映射行；后端会校验必填字段是否已映射。</p>
+                <p className="text-[11px] text-muted-foreground/70">尚无映射行；后端会校验必填字段是否已映射。</p>
               ) : (
                 <div className="space-y-2">
                   {form.mappings.map((row, index) => (
-                    <div key={index} className="rounded border border-slate-200 bg-slate-50 p-2">
+                    <div key={index} className="rounded border border-border bg-muted/40 p-2">
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="font-mono text-[10px] text-slate-500">mapping[{index}]</span>
+                        <span className="font-mono text-[10px] text-muted-foreground">mapping[{index}]</span>
                         <Button onClick={() => update('mappings', form.mappings.filter((_, i) => i !== index))}>删除</Button>
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -208,8 +208,8 @@ export default function MaterializationsPage() {
                         <SelectInput value={row.masking} onChange={(e) => updateRow(index, 'masking', e.target.value)}>
                           {MASKINGS.map((value) => <option key={value} value={value}>{value}</option>)}
                         </SelectInput>
-                        <label className="flex items-center gap-1 text-[11px] text-slate-600">
-                          <input type="checkbox" checked={row.nullable} onChange={(e) => updateRow(index, 'nullable', e.target.checked)} className="accent-blue-600" />
+                        <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <input type="checkbox" checked={row.nullable} onChange={(e) => updateRow(index, 'nullable', e.target.checked)} className="accent-primary" />
                           可空
                         </label>
                       </div>
@@ -226,7 +226,7 @@ export default function MaterializationsPage() {
 
           {result && (
             <div className="mt-3 space-y-2">
-              <div className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800">
+              <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
                 materializationId: <span className="font-mono">{result.materializationId}</span>
               </div>
               {result.artifacts.length ? (

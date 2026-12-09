@@ -43,16 +43,16 @@ export default function SearchPage() {
     {
       header: '编码',
       cell: (hit) => (
-        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`${DETAIL_PATH[hit.kind]}/${encodeURIComponent(hit.code)}`}>
+        <Link className="font-mono text-xs text-primary hover:underline" to={`${DETAIL_PATH[hit.kind]}/${encodeURIComponent(hit.code)}`}>
           {hit.code}
         </Link>
       ),
     },
-    { header: '名称', cell: (hit) => <span className="text-xs text-slate-800">{hit.name}</span> },
-    { header: '摘要', cell: (hit) => <span className="text-xs text-slate-500">{hit.summary || '—'}</span> },
+    { header: '名称', cell: (hit) => <span className="text-xs text-foreground">{hit.name}</span> },
+    { header: '摘要', cell: (hit) => <span className="text-xs text-muted-foreground">{hit.summary || '—'}</span> },
     { header: '状态', cell: (hit) => <StatusBadge value={hit.status} /> },
-    { header: '引用数', cell: (hit) => <span className="font-mono text-xs text-slate-700">{hit.usageCount}</span> },
-    { header: '相关度', cell: (hit) => <span className="font-mono text-xs text-slate-500">{hit.score.toFixed(2)}</span> },
+    { header: '引用数', cell: (hit) => <span className="font-mono text-xs text-foreground/90">{hit.usageCount}</span> },
+    { header: '相关度', cell: (hit) => <span className="font-mono text-xs text-muted-foreground">{hit.score.toFixed(2)}</span> },
   ]
 
   return (
@@ -97,7 +97,7 @@ export default function SearchPage() {
 
       <Panel title={`结果${state.data ? ` · ${state.data.results.length}` : ''}`} subtitle={`query=${submitted || '（空）'}`}>
         {submitted === '' ? (
-          <p className="py-4 text-xs text-amber-700">请输入关键词后搜索。</p>
+          <p className="py-4 text-xs text-amber-700 dark:text-amber-300">请输入关键词后搜索。</p>
         ) : state.loading ? (
           <Loading />
         ) : state.error ? (
