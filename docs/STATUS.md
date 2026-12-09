@@ -16,7 +16,7 @@
 | 控制台（7 个页面） | 可用 | `npm run build` 通过 |
 | 质量规则 CRUD 与求值 | 可用 | 真实 HTTP：规则阻断 DDL 生成 |
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
-| 平台面（租户/套餐/计量/账单/配额） | 可用 | 本地测试 + 配额阻断 |
+| 平台面（租户/套餐/计量/账单/配额/支付） | 可用 | 测试 + 配额阻断 + fake 支付 |
 | Docker 打包 | 可用 | 首尔机镜像 + compose（Postgres） |
 | Go CLI | 可用 | 首尔机构建，对 18081 实例 search 成功 |
 

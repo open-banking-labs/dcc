@@ -155,4 +155,11 @@ export const api = {
   listInvoices(code: string): Promise<Invoice[]> {
     return adminRequest<Invoice[]>(`/tenants/${encodeURIComponent(code)}/invoices`)
   },
+
+  payInvoice(code: string, invoiceId: string): Promise<Invoice> {
+    return adminRequest<Invoice>(
+      `/tenants/${encodeURIComponent(code)}/invoices/${encodeURIComponent(invoiceId)}/pay`,
+      { method: 'POST' },
+    )
+  },
 }

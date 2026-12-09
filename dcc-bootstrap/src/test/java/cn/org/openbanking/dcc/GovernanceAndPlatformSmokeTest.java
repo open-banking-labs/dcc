@@ -77,6 +77,55 @@ class GovernanceAndPlatformSmokeTest {
         assertThat(readArray(listed).findValuesAsString("code")).contains(code);
     }
 
+    @Test
+    void payInvoiceEndpointIsIdempotentAndRejectsUnknownId() throws Exception {
+        String code = "tenant.pay." + suffix();
+        createTenant(code, "pro");
+        String id = generateInvoice(code, "2026-11");
+
+        mvc.perform(post("/api/admin/tenants/{code}/invoices/{id}/pay", code, id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.status").value("PAID"));
+        mvc.perform(post("/api/admin/tenants/{code}/invoices/{id}/pay", code, id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"));
+        mvc.perform(post("/api/admin/tenants/{code}/invoices/{id}/pay", code, UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void payZeroAmountInvoiceReturnsValidationDetails() throws Exception {
+        String code = "tenant.zero." + suffix();
+        createTenant(code, "free");
+        String id = generateInvoice(code, "2026-10");
+        assertThat(mapper.readTree(mvc.perform(get("/api/admin/tenants/{code}/invoices", code))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get(0).get("totalCents").asLong()).isZero();
+
+        mvc.perform(post("/api/admin/tenants/{code}/invoices/{id}/pay", code, id))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.details.providerRef").isNotEmpty())
+                .andExpect(jsonPath("$.details.message").isNotEmpty());
+    }
+
+    private void createTenant(String code, String planCode) throws Exception {
+        mvc.perform(post("/api/admin/tenants")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("code", code, "name", "支付租户", "planCode", planCode))))
+                .andExpect(status().isCreated());
+    }
+
+    private String generateInvoice(String code, String period) throws Exception {
+        String body = mvc.perform(post("/api/admin/tenants/{code}/invoices", code).param("period", period))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ISSUED"))
+                .andReturn().getResponse().getContentAsString();
+        return mapper.readTree(body).get("id").asText();
+    }
+
     private JsonNode readArray(MvcResult result) throws Exception {
         JsonNode body = mapper.readTree(result.getResponse().getContentAsString());
         assertThat(body.isArray()).isTrue();

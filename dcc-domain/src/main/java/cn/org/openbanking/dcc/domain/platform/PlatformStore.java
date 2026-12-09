@@ -3,6 +3,7 @@ package cn.org.openbanking.dcc.domain.platform;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface PlatformStore {
 
@@ -23,6 +24,10 @@ public interface PlatformStore {
     int entityCount(String tenantCode);
 
     void saveInvoice(Invoice invoice);
+
+    Optional<Invoice> findInvoice(String tenantCode, UUID id);
+
+    void markPaid(UUID id);
 
     List<Invoice> invoices(String tenantCode);
 }

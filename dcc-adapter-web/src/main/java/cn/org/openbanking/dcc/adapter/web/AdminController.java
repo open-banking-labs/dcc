@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -59,5 +60,10 @@ public class AdminController {
     @GetMapping("/tenants/{code}/invoices")
     public List<Invoice> invoices(@PathVariable String code) {
         return platform.invoices(code);
+    }
+
+    @PostMapping("/tenants/{code}/invoices/{id}/pay")
+    public Invoice payInvoice(@PathVariable String code, @PathVariable UUID id) {
+        return platform.payInvoice(code, id);
     }
 }

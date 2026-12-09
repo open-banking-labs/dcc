@@ -14,6 +14,8 @@ import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.platform.PlatformUseCase;
+import cn.org.openbanking.dcc.app.platform.FakePaymentGateway;
+import cn.org.openbanking.dcc.app.platform.PaymentGateway;
 import cn.org.openbanking.dcc.app.publish.PublishUseCase;
 import cn.org.openbanking.dcc.app.search.SearchUseCase;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
@@ -93,8 +95,13 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    public PlatformUseCase platformUseCase(PlatformStore store) {
-        return new PlatformUseCase(store);
+    public PaymentGateway paymentGateway() {
+        return new FakePaymentGateway();
+    }
+
+    @Bean
+    public PlatformUseCase platformUseCase(PlatformStore store, PaymentGateway paymentGateway) {
+        return new PlatformUseCase(store, paymentGateway);
     }
 
     @Bean

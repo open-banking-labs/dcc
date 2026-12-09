@@ -18,9 +18,11 @@ import java.util.UUID;
 public class PlatformUseCase {
 
     private final PlatformStore store;
+    private final PaymentGateway paymentGateway;
 
-    public PlatformUseCase(PlatformStore store) {
+    public PlatformUseCase(PlatformStore store, PaymentGateway paymentGateway) {
         this.store = store;
+        this.paymentGateway = paymentGateway;
     }
 
     @Transactional
@@ -72,6 +74,24 @@ public class PlatformUseCase {
         Invoice invoice = new Invoice(UUID.randomUUID(), tenantCode, normalized, lines, total, "ISSUED");
         store.saveInvoice(invoice);
         return invoice;
+    }
+
+    @Transactional
+    public Invoice payInvoice(String tenantCode, UUID invoiceId) {
+        Invoice invoice = store.findInvoice(tenantCode, invoiceId)
+                .orElseThrow(() -> new NotFoundException("Invoice not found: " + invoiceId));
+        if ("PAID".equals(invoice.status())) {
+            return invoice;
+        }
+        PaymentGateway.PaymentReceipt receipt = paymentGateway.charge(tenantCode, invoice);
+        if (!receipt.succeeded()) {
+            throw new ValidationFailedException("Payment failed: " + receipt.message(), Map.of(
+                    "providerRef", receipt.providerRef() == null ? "" : receipt.providerRef(),
+                    "message", receipt.message() == null ? "" : receipt.message()));
+        }
+        store.markPaid(invoiceId);
+        return new Invoice(invoice.id(), invoice.tenantCode(), invoice.period(), invoice.lines(),
+                invoice.totalCents(), "PAID");
     }
 
     @Transactional(readOnly = true)

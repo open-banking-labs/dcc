@@ -6,6 +6,7 @@ import cn.org.openbanking.dcc.domain.platform.Plan;
 import cn.org.openbanking.dcc.domain.platform.PlatformStore;
 import cn.org.openbanking.dcc.domain.platform.TenantRow;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import java.util.LinkedHashMap;
@@ -97,11 +98,26 @@ public class JdbcPlatformStore implements PlatformStore {
     }
 
     @Override
+    public Optional<Invoice> findInvoice(String tenantCode, UUID id) {
+        return jdbc.query("select i.* from invoice i join tenant t on t.id = i.tenant_id "
+                        + "where t.code = ? and i.id = ?", invoice(tenantCode), tenantCode, id)
+                .stream().findFirst();
+    }
+
+    @Override
+    public void markPaid(UUID id) {
+        jdbc.update("update invoice set status = 'PAID' where id = ? and status = 'ISSUED'", id);
+    }
+
+    @Override
     public List<Invoice> invoices(String tenantCode) {
         return jdbc.query("select * from invoice where tenant_id = ? order by period desc",
-                (rs, rowNum) -> new Invoice(rs.getObject("id", UUID.class), tenantCode, rs.getString("period"),
-                        lines(rs.getObject("id", UUID.class)), rs.getLong("total_cents"), rs.getString("status")),
-                tenantId(tenantCode));
+                invoice(tenantCode), tenantId(tenantCode));
+    }
+
+    private RowMapper<Invoice> invoice(String tenantCode) {
+        return (rs, rowNum) -> new Invoice(rs.getObject("id", UUID.class), tenantCode, rs.getString("period"),
+                lines(rs.getObject("id", UUID.class)), rs.getLong("total_cents"), rs.getString("status"));
     }
 
     private List<InvoiceLine> lines(UUID invoiceId) {

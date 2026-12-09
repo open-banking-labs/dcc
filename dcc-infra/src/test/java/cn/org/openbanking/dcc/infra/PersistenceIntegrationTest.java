@@ -10,6 +10,8 @@ import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.model.LogicalField;
+import cn.org.openbanking.dcc.domain.platform.Invoice;
+import cn.org.openbanking.dcc.domain.platform.InvoiceLine;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.DataType;
 import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
@@ -21,6 +23,7 @@ import cn.org.openbanking.dcc.infra.persistence.JpaConceptCatalog;
 import cn.org.openbanking.dcc.infra.persistence.JpaDictionaryCatalog;
 import cn.org.openbanking.dcc.infra.persistence.JpaEntityRepository;
 import cn.org.openbanking.dcc.infra.persistence.JpaMaterializationRepository;
+import cn.org.openbanking.dcc.infra.persistence.JdbcPlatformStore;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +58,9 @@ class PersistenceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private JdbcPlatformStore platformStore;
 
     @Autowired
     private EntityManager entityManager;
@@ -148,6 +154,23 @@ class PersistenceIntegrationTest {
         tenants.set(FixedTenantProvider.TENANT_A);
         assertThat(concepts.findByCode(fixture.concept().code())).isPresent();
         assertThat(entities.read(fixture.entity().code(), SemVer.parse("1.1.0"))).isPresent();
+    }
+
+    @Test
+    void invoiceLookupIsTenantScopedAndMarkPaidPersists() {
+        String tenantA = "pay.a." + UUID.randomUUID().toString().substring(0, 8);
+        String tenantB = "pay.b." + UUID.randomUUID().toString().substring(0, 8);
+        platformStore.createTenant(tenantA, "A", "free");
+        platformStore.createTenant(tenantB, "B", "free");
+        Invoice invoice = new Invoice(UUID.randomUUID(), tenantA, "2026-12",
+                List.of(InvoiceLine.of("subscription", 1, 9900)), 9900, "ISSUED");
+        platformStore.saveInvoice(invoice);
+
+        assertThat(platformStore.findInvoice(tenantA, invoice.id())).contains(invoice);
+        assertThat(platformStore.findInvoice(tenantB, invoice.id())).isEmpty();
+
+        platformStore.markPaid(invoice.id());
+        assertThat(platformStore.findInvoice(tenantA, invoice.id()).orElseThrow().status()).isEqualTo("PAID");
     }
 
     @Test

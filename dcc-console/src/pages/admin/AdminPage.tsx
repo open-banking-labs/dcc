@@ -64,6 +64,14 @@ export default function AdminPage() {
       .then(() => setInvoiceNonce((value) => value + 1)))
   }
 
+  const payInvoice = (invoice: Invoice) => {
+    const tenant = selected
+    if (!tenant) return
+    const key = `pay-${invoice.id}`
+    run(key, () => api.payInvoice(tenant, invoice.id)
+      .then(() => setInvoiceNonce((value) => value + 1)))
+  }
+
   const tenantColumns: Column<TenantRow>[] = [
     { header: '编码', cell: (tenant) => <span className="font-mono">{tenant.code}</span> },
     { header: '名称', cell: (tenant) => tenant.name },
@@ -95,6 +103,18 @@ export default function AdminPage() {
     },
     { header: '总额', cell: (invoice) => <span className="font-mono">{money(invoice.totalCents)}</span> },
     { header: '状态', cell: (invoice) => <StatusBadge value={invoice.status} /> },
+    {
+      header: '操作',
+      cell: (invoice) => invoice.status === 'ISSUED'
+        ? <Button
+            variant="secondary"
+            disabled={busy === `pay-${invoice.id}`}
+            onClick={() => payInvoice(invoice)}
+          >
+            {busy === `pay-${invoice.id}` ? '支付中…' : '支付'}
+          </Button>
+        : '—',
+    },
   ]
 
   return (
