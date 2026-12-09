@@ -2,6 +2,7 @@ package cn.org.openbanking.dcc;
 
 import cn.org.openbanking.dcc.adapter.mcp.DccTools;
 import cn.org.openbanking.dcc.client.ApplyResponse;
+import cn.org.openbanking.dcc.client.DriftResponse;
 import cn.org.openbanking.dcc.client.GenerateResponse;
 import cn.org.openbanking.dcc.client.MapResponse;
 import cn.org.openbanking.dcc.client.SearchResponse;
@@ -389,6 +390,40 @@ class AdapterContractTest {
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.impacts[0].field").value(seed.identityField()))
                 .andExpect(jsonPath("$.impacts[0].severity").value("BREAKING"));
+    }
+
+    @Test
+    void driftThroughRestAndMcpUsesTheSameUseCase() throws Exception {
+        Seed seed = seedEntity();
+        publish(seed.entity());
+        String application = "crm." + suffix();
+        String target = "customer_" + suffix().replace("-", "");
+
+        mvc.perform(post("/api/v1/materializations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("entityCode", seed.entity(), "entityVersion", "1.0.0",
+                                "applicationCode", application, "targetKind", "TABLE", "targetName", target,
+                                "fieldMappings", List.of(Map.of("fieldCode", seed.identityField(),
+                                        "targetField", "id", "masking", "PARTIAL", "nullable", false)),
+                                "omittedFields", List.of()))))
+                .andExpect(status().isOk());
+        jdbc.update("update artifact set content_hash = 'sha256:tampered' where ref = ?",
+                application + "." + target);
+
+        MvcResult rest = mvc.perform(post("/api/v1/drift")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("applicationCode", application))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.findings[0].kind").value("HASH_MISMATCH"))
+                .andExpect(jsonPath("$.findings[0].ref").value(application + "." + target))
+                .andExpect(jsonPath("$.findings[0].severity").value("ERROR"))
+                .andExpect(jsonPath("$.findings[0].actual").value("sha256:tampered"))
+                .andReturn();
+        DriftResponse restBody = mapper.readValue(rest.getResponse().getContentAsString(), DriftResponse.class);
+
+        Object raw = tools.drift(application);
+        assertThat(raw).isInstanceOf(DriftResponse.class);
+        assertThat(((DriftResponse) raw).findings()).isEqualTo(restBody.findings());
     }
 
     private void publish(String entityCode) {

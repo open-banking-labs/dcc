@@ -5,6 +5,7 @@ import cn.org.openbanking.dcc.app.MetadataKind;
 import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
+import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
@@ -14,6 +15,8 @@ import cn.org.openbanking.dcc.client.ApplyRequest;
 import cn.org.openbanking.dcc.client.ApplyResponse;
 import cn.org.openbanking.dcc.client.ArtifactResponse;
 import cn.org.openbanking.dcc.client.DescribeResponse;
+import cn.org.openbanking.dcc.client.DriftRequest;
+import cn.org.openbanking.dcc.client.DriftResponse;
 import cn.org.openbanking.dcc.client.FieldMappingRequest;
 import cn.org.openbanking.dcc.client.GenerateRequest;
 import cn.org.openbanking.dcc.client.GenerateResponse;
@@ -87,6 +90,10 @@ public final class ProtocolMapper {
 
     public ImpactUseCase.Command impactCommand(String kind, String code, String change) {
         return new ImpactUseCase.Command(kind(kind, null), code, change);
+    }
+
+    public DriftUseCase.Command driftCommand(DriftRequest request) {
+        return new DriftUseCase.Command(request.applicationCode());
     }
 
     public SearchResponse search(cn.org.openbanking.dcc.app.search.SearchUseCase.Result result) {
@@ -167,6 +174,13 @@ public final class ProtocolMapper {
         return new ImpactResponse(result.total(), result.impacts().stream()
                 .map(item -> new ImpactResponse.Impact(item.kind(), item.code(), item.field(), item.reason(),
                         item.severity()))
+                .toList());
+    }
+
+    public DriftResponse drift(DriftUseCase.Result result) {
+        return new DriftResponse(result.findings().stream()
+                .map(item -> new DriftResponse.Finding(item.kind(), item.ref(), item.severity(),
+                        item.expected(), item.actual()))
                 .toList());
     }
 

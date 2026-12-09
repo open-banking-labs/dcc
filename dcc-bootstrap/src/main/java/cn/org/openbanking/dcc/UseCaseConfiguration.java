@@ -5,6 +5,7 @@ import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
+import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.governance.ChangeRequestUseCase;
@@ -76,6 +77,12 @@ public class UseCaseConfiguration {
     @Bean
     public ArtifactUseCase artifactUseCase(ArtifactStore artifacts) {
         return new ArtifactUseCase(artifacts);
+    }
+
+    @Bean
+    public DriftUseCase driftUseCase(EntityRepository entities, MaterializationStore materializations,
+                                     ArtifactStore artifacts) {
+        return new DriftUseCase(entities, materializations, artifacts);
     }
 
     @Bean

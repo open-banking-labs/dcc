@@ -2,12 +2,14 @@ package cn.org.openbanking.dcc.adapter.mcp;
 
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
+import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.search.SearchUseCase;
 import cn.org.openbanking.dcc.client.FieldMappingRequest;
+import cn.org.openbanking.dcc.client.DriftRequest;
 import cn.org.openbanking.dcc.client.OmittedFieldRequest;
 import cn.org.openbanking.dcc.client.ToolError;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
@@ -30,10 +32,12 @@ public final class DccTools {
     private final MapUseCase map;
     private final GenerateUseCase generate;
     private final ImpactUseCase impact;
+    private final DriftUseCase drift;
     private final McpProtocolMapper mapper;
 
     public DccTools(SearchUseCase search, DescribeUseCase describe, ValidateUseCase validate, ApplyUseCase apply,
-                    MapUseCase map, GenerateUseCase generate, ImpactUseCase impact, McpProtocolMapper mapper) {
+                    MapUseCase map, GenerateUseCase generate, ImpactUseCase impact, DriftUseCase drift,
+                    McpProtocolMapper mapper) {
         this.search = search;
         this.describe = describe;
         this.validate = validate;
@@ -41,6 +45,7 @@ public final class DccTools {
         this.map = map;
         this.generate = generate;
         this.impact = impact;
+        this.drift = drift;
         this.mapper = mapper;
     }
 
@@ -178,6 +183,16 @@ public final class DccTools {
                          @McpToolParam(description = "目标 code", required = true) String code,
                          @McpToolParam(description = "计划变更，如 DEPRECATE/DELETE", required = true) String change) {
         return call(() -> mapper.impact(impact.execute(mapper.impactCommand(kind, code, change))));
+    }
+
+    @McpTool(name = "drift", description = """
+            什么时候用：已经 map 过并知道 applicationCode，怀疑实体版本过时、载体行缺失或哈希被手改，做只读检查。
+            什么时候不用：还没生成映射 → 先 map；需要真实数据库结构或代码差异比对 → 本工具不做，仅检查元数据侧三种规则。
+            一个示例：{"applicationCode":"crm"}
+            错误码：VALIDATION_FAILED（applicationCode 为空或不合法）。无漂移返回 findings: []；findings 的 kind 为 OUTDATED_VERSION / MISSING_ARTIFACT / HASH_MISMATCH，severity 为 ERROR。
+            """)
+    public Object drift(@McpToolParam(description = "应用 code，如 crm", required = true) String applicationCode) {
+        return call(() -> mapper.drift(drift.execute(mapper.driftCommand(new DriftRequest(applicationCode)))));
     }
 
     private static Object call(Supplier<Object> action) {

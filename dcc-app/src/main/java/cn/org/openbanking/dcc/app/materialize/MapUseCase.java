@@ -7,12 +7,12 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
+import cn.org.openbanking.dcc.domain.materialize.MaterializationHash;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.OmittedField;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.shared.Code;
-import cn.org.openbanking.dcc.domain.shared.ContentHash;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
@@ -50,6 +50,7 @@ public class MapUseCase {
     private final ArtifactStore artifacts;
     private final TenantProvider tenants;
     private final IdGenerator ids;
+    private final MaterializationHash hashes = new MaterializationHash();
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants) {
@@ -102,17 +103,13 @@ public class MapUseCase {
                 command.targetKind(), command.targetName(), mappings, omissions,
                 (code, entityVersion) -> entities.find(code, entityVersion), store);
         Materialization saved = store.save(materialization);
-        String canonical = saved.id() + "|" + application.value() + "." + saved.targetName()
-                + "|" + saved.fieldMappings().stream().map(mapping -> mapping.targetField()).sorted().toList();
-        String ref = application.value() + "." + saved.targetName();
-        String contentHash = "sha256:" + ContentHash.sha256(canonical);
-
+        MaterializationHash.Fingerprint fingerprint = hashes.of(saved);
         artifacts.deleteByMaterialization(saved.id());
         artifacts.save(cn.org.openbanking.dcc.domain.artifact.Artifact.create(ids.next(), tenants.current(),
-                saved.id(), saved.targetKind(), ref, contentHash, Instant.now()));
+                saved.id(), saved.targetKind(), fingerprint.ref(), fingerprint.contentHash(), Instant.now()));
 
         return new Result(saved.id().toString(),
-                List.of(new Artifact(saved.targetKind().name(), ref, contentHash)));
+                List.of(new Artifact(saved.targetKind().name(), fingerprint.ref(), fingerprint.contentHash())));
     }
 
     private FieldMapping mapping(MappingCommand command) {

@@ -20,6 +20,7 @@
 
     <modules>
         <module>dcc-domain</module>
+        <module>dcc-metaref</module>
         <module>dcc-app</module>
         <module>dcc-client</module>
         <module>dcc-infra</module>
@@ -55,6 +56,11 @@
             <dependency>
                 <groupId>cn.org.openbanking</groupId>
                 <artifactId>dcc-domain</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.org.openbanking</groupId>
+                <artifactId>dcc-metaref</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
