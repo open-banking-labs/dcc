@@ -56,6 +56,34 @@ public final class Materialization {
         if (repository.exists(applicationCode, targetKind, targetName)) {
             throw new TargetDuplicateException(applicationCode, targetKind, targetName);
         }
+        return validated(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, entities);
+    }
+
+    /**
+     * Upgrades an existing target to a newer version of the same entity, keeping its identity.
+     * Target uniqueness is not re-checked here: the caller must have verified the existing target.
+     */
+    public static Materialization upgrade(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                          TargetKind targetKind, String targetName,
+                                          List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                          EntityReader entities) {
+        return validated(id, entityCode, entityVersion, applicationCode, targetKind, targetName,
+                fieldMappings, omittedFields, entities);
+    }
+
+    private static Materialization validated(UUID id, Code entityCode, SemVer entityVersion, Code applicationCode,
+                                             TargetKind targetKind, String targetName,
+                                             List<FieldMapping> fieldMappings, List<OmittedField> omittedFields,
+                                             EntityReader entities) {
+        if (id == null || entityCode == null || entityVersion == null || applicationCode == null
+                || targetKind == null || entities == null) {
+            throw new ValidationFailedException("Materialization requires an identity, entity, target and ports",
+                    "materialization");
+        }
+        if (targetName == null || targetName.isBlank()) {
+            throw new ValidationFailedException("targetName is required", "targetName");
+        }
         LogicalEntity entity = entities.read(entityCode, entityVersion)
                 .orElseThrow(() -> new NotFoundException(
                         "Entity version not found: " + entityCode.value() + "@" + entityVersion));

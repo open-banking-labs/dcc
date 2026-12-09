@@ -66,6 +66,13 @@ public final class ExportHandlerRegistry {
         return Objects.requireNonNull(type, "type").templateCode();
     }
 
+    public String description(ExportType type) {
+        return sortedKeys().stream()
+                .filter(key -> key.type() == type)
+                .map(key -> handlers.get(key).description())
+                .findFirst().orElse("");
+    }
+
     private List<Key> sortedKeys() {
         return new ArrayList<>(handlers.keySet()).stream()
                 .sorted(Comparator.comparingInt((Key key) -> key.type().ordinal())

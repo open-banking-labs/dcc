@@ -46,4 +46,19 @@ public final class OracleDialect implements SqlDialect {
     public String tableSuffix(String schema, String table) {
         return "";
     }
+
+    @Override
+    public String addColumn(String qualifiedTable, String column, String type, boolean nullable, String comment) {
+        String name = quote(column);
+        String statement = "ALTER TABLE " + qualifiedTable + " ADD (" + name + " " + type
+                + (nullable ? "" : " NOT NULL") + ");";
+        String literal = DdlComments.literal(comment);
+        return literal.isEmpty() ? statement
+                : statement + "\nCOMMENT ON COLUMN " + qualifiedTable + "." + name + " IS '" + literal + "';";
+    }
+
+    @Override
+    public String dropColumn(String qualifiedTable, String column) {
+        return "ALTER TABLE " + qualifiedTable + " DROP COLUMN " + quote(column) + ";";
+    }
 }

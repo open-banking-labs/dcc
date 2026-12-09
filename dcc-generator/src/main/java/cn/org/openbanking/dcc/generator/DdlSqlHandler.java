@@ -33,7 +33,15 @@ public final class DdlSqlHandler implements ExportHandler {
     }
 
     @Override
+    public String description() {
+        return "导出为迁移历史（按 scriptVersion 顺序执行）；可选 baseline 后续再做";
+    }
+
+    @Override
     public RenderedExport render(ExportSource source, String dialectCode) {
+        if (!source.ddlScripts().isEmpty()) {
+            return DdlZip.render(source, source.ddlScripts());
+        }
         SqlDialect dialect = dialects.require(dialectCode);
         StringBuilder sql = new StringBuilder("-- DCC DDL export (" + dialect.code() + ")\n")
                 .append("-- 范围：").append(source.scope().description()).append('\n');

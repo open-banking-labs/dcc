@@ -17,6 +17,7 @@ import cn.org.openbanking.dcc.client.ApplyRequest;
 import cn.org.openbanking.dcc.client.ApplyResponse;
 import cn.org.openbanking.dcc.client.ArtifactResponse;
 import cn.org.openbanking.dcc.client.DescribeResponse;
+import cn.org.openbanking.dcc.client.DdlScriptResponse;
 import cn.org.openbanking.dcc.client.DriftRequest;
 import cn.org.openbanking.dcc.client.DriftResponse;
 import cn.org.openbanking.dcc.client.DatabaseDriftRequest;
@@ -33,6 +34,7 @@ import cn.org.openbanking.dcc.client.MapRequest;
 import cn.org.openbanking.dcc.client.MapResponse;
 import cn.org.openbanking.dcc.client.SearchResponse;
 import cn.org.openbanking.dcc.client.ValidateResponse;
+import cn.org.openbanking.dcc.domain.ddl.DdlScript;
 import cn.org.openbanking.dcc.domain.export.ExportJob;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
@@ -193,11 +195,17 @@ public final class ProtocolMapper {
                 job.status().name(), job.fileName(), job.error(), job.createdAt());
     }
 
+    public DdlScriptResponse ddlScript(DdlScript script) {
+        return new DdlScriptResponse(script.scriptVersion(), script.description(), script.applicationCode(),
+                script.targetRef(), script.entityCode(), script.fromVersion(), script.toVersion(),
+                script.dialectCode(), script.script(), script.checksum(), script.createdAt());
+    }
+
     public ExportCatalogResponse exportCatalog(ExportUseCase.Catalog catalog) {
         List<ExportCatalogResponse.TypeView> types = catalog.types().stream()
                 .map(type -> new ExportCatalogResponse.TypeView(type.type().name(), names(type.formats()),
                         type.dialects().stream().map(ExportUseCase.Catalog.DialectView::code).toList(),
-                        type.templateCode()))
+                        type.templateCode(), type.description()))
                 .toList();
         List<ExportCatalogResponse.FormatView> formats = catalog.formats().stream()
                 .map(format -> new ExportCatalogResponse.FormatView(format.format().name(), format.extension(),

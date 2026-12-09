@@ -46,4 +46,32 @@ public final class PostgreSqlDialect implements SqlDialect {
     public String tableSuffix(String schema, String table) {
         return "";
     }
+
+    @Override
+    public String addColumn(String qualifiedTable, String column, String type, boolean nullable, String comment) {
+        String name = quote(column);
+        String statement = "ALTER TABLE " + qualifiedTable + " ADD COLUMN " + name + " " + type
+                + (nullable ? "" : " NOT NULL") + ";";
+        return withComment(statement, qualifiedTable + "." + name, comment);
+    }
+
+    @Override
+    public String dropColumn(String qualifiedTable, String column) {
+        return "ALTER TABLE " + qualifiedTable + " DROP COLUMN " + quote(column) + ";";
+    }
+
+    @Override
+    public String alterColumn(String qualifiedTable, String column, String type, boolean nullable, String comment) {
+        String name = quote(column);
+        String statement = "ALTER TABLE " + qualifiedTable + " ALTER COLUMN " + name + " TYPE " + type + ";"
+                + "\nALTER TABLE " + qualifiedTable + " ALTER COLUMN " + name
+                + (nullable ? " DROP NOT NULL;" : " SET NOT NULL;");
+        return withComment(statement, qualifiedTable + "." + name, comment);
+    }
+
+    private static String withComment(String statement, String qualifiedColumn, String comment) {
+        String literal = DdlComments.literal(comment);
+        return literal.isEmpty() ? statement
+                : statement + "\nCOMMENT ON COLUMN " + qualifiedColumn + " IS '" + literal + "';";
+    }
 }

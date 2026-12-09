@@ -58,4 +58,25 @@ public class MySqlDialect implements SqlDialect {
     public String tableSuffix(String schema, String table) {
         return "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
     }
+
+    @Override
+    public String addColumn(String qualifiedTable, String column, String type, boolean nullable, String comment) {
+        String literal = DdlComments.literal(comment);
+        return "ALTER TABLE " + qualifiedTable + " ADD COLUMN " + quote(column) + " " + type
+                + (nullable ? " NULL" : " NOT NULL")
+                + (literal.isEmpty() ? "" : " COMMENT '" + literal + "'") + ";";
+    }
+
+    @Override
+    public String dropColumn(String qualifiedTable, String column) {
+        return "ALTER TABLE " + qualifiedTable + " DROP COLUMN " + quote(column) + ";";
+    }
+
+    @Override
+    public String alterColumn(String qualifiedTable, String column, String type, boolean nullable, String comment) {
+        String literal = DdlComments.literal(comment);
+        return "ALTER TABLE " + qualifiedTable + " MODIFY COLUMN " + quote(column) + " " + type
+                + (nullable ? " NULL" : " NOT NULL")
+                + (literal.isEmpty() ? "" : " COMMENT '" + literal + "'") + ";";
+    }
 }

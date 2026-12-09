@@ -7,6 +7,7 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
+import cn.org.openbanking.dcc.domain.ddl.DdlScriptStore;
 import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFileStore;
 import cn.org.openbanking.dcc.domain.export.ExportFormat;
@@ -57,7 +58,12 @@ public class ExportUseCase {
                           List<ApplicationView> applications, Counts counts) {
 
         public record TypeView(ExportType type, List<ExportFormat> formats, List<DialectView> dialects,
-                               String templateCode) {
+                               String templateCode, String description) {
+
+            public TypeView(ExportType type, List<ExportFormat> formats, List<DialectView> dialects,
+                            String templateCode) {
+                this(type, formats, dialects, templateCode, "");
+            }
         }
 
         public record DialectView(String code, String displayName) {
@@ -88,11 +94,21 @@ public class ExportUseCase {
     private final TenantProvider tenants;
     private final TaskExecutor executor;
     private final DialectRegistry dialects;
+    private final DdlScriptStore ddlScripts;
 
     public ExportUseCase(ExportJobStore jobs, ExportHandlerRegistry handlers, ExportFileStore files,
                          MaterializationStore materializations, DictionaryRepository dictionaries,
                          EntityRepository entities, ReferenceCounter references, ConceptRepository concepts,
                          IdGenerator ids, TenantProvider tenants, TaskExecutor executor, DialectRegistry dialects) {
+        this(jobs, handlers, files, materializations, dictionaries, entities, references, concepts,
+                ids, tenants, executor, dialects, null);
+    }
+
+    public ExportUseCase(ExportJobStore jobs, ExportHandlerRegistry handlers, ExportFileStore files,
+                         MaterializationStore materializations, DictionaryRepository dictionaries,
+                         EntityRepository entities, ReferenceCounter references, ConceptRepository concepts,
+                         IdGenerator ids, TenantProvider tenants, TaskExecutor executor, DialectRegistry dialects,
+                         DdlScriptStore ddlScripts) {
         this.jobs = jobs;
         this.handlers = handlers;
         this.files = files;
@@ -105,6 +121,7 @@ public class ExportUseCase {
         this.tenants = tenants;
         this.executor = executor;
         this.dialects = dialects;
+        this.ddlScripts = ddlScripts;
     }
 
     @Transactional(readOnly = true)
@@ -149,7 +166,7 @@ public class ExportUseCase {
         return new Catalog(
                 handlers.types().stream()
                         .map(type -> new Catalog.TypeView(type, handlers.formats(type), dialectViews(type),
-                                handlers.templateCode(type)))
+                                handlers.templateCode(type), handlers.description(type)))
                         .toList(),
                 handlers.formats().stream()
                         .map(format -> new Catalog.FormatView(format, format.extension(), format.mediaType()))
@@ -240,6 +257,7 @@ public class ExportUseCase {
         List<ExportSource.TableArtifact> tables = List.of();
         List<ExportSource.DictionaryRow> rows = List.of();
         List<ExportSource.EntityView> entityViews = List.of();
+        List<cn.org.openbanking.dcc.domain.ddl.DdlScript> scripts = List.of();
         Map<String, ExportSource.EntityView> views = new LinkedHashMap<>();
         if (type == ExportType.API_DOC) {
             apis = carriers(scope, TargetKind.API).stream().map(carrier -> {
@@ -255,11 +273,19 @@ public class ExportUseCase {
                         new ExportSource.EntityView(entity, dictionaries(entity)));
                 return new ExportSource.TableArtifact(carrier, entity, dictionaries(entity));
             }).toList();
+            scripts = ddlScripts == null ? List.of() : ddlScripts.findAll().stream()
+                    .filter(script -> scope.matchesApplication(script.applicationCode()))
+                    .filter(script -> scope.codes().isEmpty() || scope.matchesCode(script.targetRef())
+                            || scope.matchesCode(script.entityCode()))
+                    .sorted(Comparator.comparing(cn.org.openbanking.dcc.domain.ddl.DdlScript::applicationCode)
+                            .thenComparing(cn.org.openbanking.dcc.domain.ddl.DdlScript::targetRef)
+                            .thenComparing(cn.org.openbanking.dcc.domain.ddl.DdlScript::scriptVersion))
+                    .toList();
         } else if (type == ExportType.DICTIONARY) {
             rows = dictionaryRows(scope);
         }
         entityViews = List.copyOf(views.values());
-        return new ExportSource(scope, applications, rows, entityViews, apis, tables);
+        return new ExportSource(scope, applications, rows, entityViews, apis, tables, scripts);
     }
 
     private List<Materialization> carriers(ExportScope scope, TargetKind kind) {

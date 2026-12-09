@@ -11,4 +11,9 @@ public interface ExportHandler {
     ExportFormat format();
 
     RenderedExport render(ExportSource source, String dialectCode);
+
+    /** Short capability description surfaced in the catalog. */
+    default String description() {
+        return "";
+    }
 }

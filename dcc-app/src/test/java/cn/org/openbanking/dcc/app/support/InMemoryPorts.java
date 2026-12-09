@@ -279,6 +279,23 @@ public final class InMemoryPorts {
         }
 
         @Override
+        public Materialization update(Materialization materialization) {
+            Materialization stored = rows.get(materialization.id());
+            if (stored == null) {
+                throw new IllegalStateException("Materialization not found: " + materialization.id());
+            }
+            targets.remove(targetKey(stored.applicationCode(), stored.targetKind(), stored.targetName()));
+            return save(materialization);
+        }
+
+        @Override
+        public Optional<Materialization> findByTarget(Code applicationCode, TargetKind targetKind,
+                                                      String targetName) {
+            UUID id = targets.get(targetKey(applicationCode, targetKind, targetName));
+            return id == null ? Optional.empty() : Optional.ofNullable(rows.get(id));
+        }
+
+        @Override
         public Optional<Materialization> findById(UUID id) {
             return Optional.ofNullable(rows.get(id));
         }

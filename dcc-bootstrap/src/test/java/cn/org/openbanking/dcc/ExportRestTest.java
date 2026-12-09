@@ -50,6 +50,8 @@ class ExportRestTest {
                 .andExpect(jsonPath("$.templates.length()").value(3))
                 .andExpect(jsonPath("$.types[2].dialects.length()").value(5))
                 .andExpect(jsonPath("$.types[2].dialects[0]").value("MYSQL"))
+                .andExpect(jsonPath("$.types[2].description").value(
+                        "导出为迁移历史（按 scriptVersion 顺序执行）；可选 baseline 后续再做"))
                 .andExpect(jsonPath("$.types[0].dialects.length()").value(0))
                 .andExpect(jsonPath("$.counts.apis").isNumber())
                 .andExpect(jsonPath("$.counts.dictionaries").isNumber())

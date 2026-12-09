@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc.app.materialize;
 
 import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.app.ddl.DdlScriptUseCase;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
@@ -11,6 +12,7 @@ import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.OmittedField;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
+import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
@@ -21,10 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Loads a frozen entity version plus its dictionary constraints, then saves an L3 projection. */
 public class MapUseCase {
+
+    public static final String DEFAULT_DIALECT = "POSTGRESQL";
 
     public record MappingCommand(String fieldCode, String targetField, Integer length, Integer precision,
                                  Integer scale, Masking masking, Boolean nullable) {
@@ -35,7 +40,14 @@ public class MapUseCase {
 
     public record Command(String entityCode, String entityVersion, String applicationCode, TargetKind targetKind,
                           String targetName, List<MappingCommand> fieldMappings,
-                          List<OmittedCommand> omittedFields) {
+                          List<OmittedCommand> omittedFields, String dialectCode) {
+
+        public Command(String entityCode, String entityVersion, String applicationCode, TargetKind targetKind,
+                       String targetName, List<MappingCommand> fieldMappings,
+                       List<OmittedCommand> omittedFields) {
+            this(entityCode, entityVersion, applicationCode, targetKind, targetName, fieldMappings, omittedFields,
+                    DEFAULT_DIALECT);
+        }
     }
 
     public record Artifact(String kind, String ref, String contentHash) {
@@ -51,20 +63,27 @@ public class MapUseCase {
     private final TenantProvider tenants;
     private final IdGenerator ids;
     private final MaterializationHasher hashes;
+    private final DdlScriptUseCase ddlScripts;
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants) {
         this(entities, dictionaries, store, artifacts, tenants, () -> UUID.randomUUID(),
-                MaterializationHasher.DEFAULT);
+                MaterializationHasher.DEFAULT, null);
     }
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids) {
-        this(entities, dictionaries, store, artifacts, tenants, ids, MaterializationHasher.DEFAULT);
+        this(entities, dictionaries, store, artifacts, tenants, ids, MaterializationHasher.DEFAULT, null);
     }
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
                       ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes) {
+        this(entities, dictionaries, store, artifacts, tenants, ids, hashes, null);
+    }
+
+    public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
+                      ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes,
+                      DdlScriptUseCase ddlScripts) {
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.store = store;
@@ -72,6 +91,7 @@ public class MapUseCase {
         this.tenants = tenants;
         this.ids = ids;
         this.hashes = hashes;
+        this.ddlScripts = ddlScripts;
     }
 
     @Transactional
@@ -106,10 +126,39 @@ public class MapUseCase {
                         require(item.reason(), "reason")))
                 .toList();
 
-        Materialization materialization = Materialization.create(ids.next(), entityCode, version, application,
-                command.targetKind(), command.targetName(), mappings, omissions,
-                (code, entityVersion) -> entities.find(code, entityVersion), store);
-        Materialization saved = store.save(materialization);
+        Optional<Materialization> existing = store.findByTarget(application, command.targetKind(),
+                command.targetName());
+        Materialization saved;
+        Materialization previous = existing.orElse(null);
+        if (previous != null) {
+            if (!previous.entityCode().equals(entityCode) || previous.entityVersion().compareTo(version) >= 0) {
+                throw new cn.org.openbanking.dcc.domain.materialize.TargetDuplicateException(
+                        application, command.targetKind(), command.targetName());
+            }
+            saved = Materialization.upgrade(previous.id(), entityCode, version, application,
+                    command.targetKind(), command.targetName(), mappings, omissions,
+                    (code, entityVersion) -> entities.find(code, entityVersion));
+            saved = store.update(saved);
+        } else {
+            Materialization materialization = Materialization.create(ids.next(), entityCode, version, application,
+                    command.targetKind(), command.targetName(), mappings, omissions,
+                    (code, entityVersion) -> entities.find(code, entityVersion), store);
+            saved = store.save(materialization);
+        }
+
+        String dialectCode = command.dialectCode() == null || command.dialectCode().isBlank()
+                ? DEFAULT_DIALECT : command.dialectCode().trim().toUpperCase(Locale.ROOT);
+        if (ddlScripts != null && command.targetKind() == TargetKind.TABLE) {
+            if (previous == null) {
+                ddlScripts.recordCreate(entity, saved, dialectCode);
+            } else {
+                LogicalEntity from = entities.find(previous.entityCode(), previous.entityVersion())
+                        .orElseThrow(() -> new ValidationFailedException(
+                                "Previous entity version not found: " + previous.entityCode().value()
+                                        + "@" + previous.entityVersion(), "entityVersion"));
+                ddlScripts.recordUpgrade(from, previous, entity, saved, dialectCode);
+            }
+        }
         MaterializationHash.Fingerprint fingerprint = hashes.of(saved);
         artifacts.deleteByMaterialization(saved.id());
         artifacts.save(cn.org.openbanking.dcc.domain.artifact.Artifact.create(ids.next(), tenants.current(),

@@ -6,7 +6,12 @@ import java.util.List;
 public record ExportCatalogResponse(List<TypeView> types, List<FormatView> formats, List<TemplateView> templates,
                                     List<ApplicationView> applications, Counts counts) {
 
-    public record TypeView(String type, List<String> formats, List<String> dialects, String templateCode) {
+    public record TypeView(String type, List<String> formats, List<String> dialects, String templateCode,
+                           String description) {
+
+        public TypeView(String type, List<String> formats, List<String> dialects, String templateCode) {
+            this(type, formats, dialects, templateCode, "");
+        }
     }
 
     public record FormatView(String format, String extension, String mediaType) {

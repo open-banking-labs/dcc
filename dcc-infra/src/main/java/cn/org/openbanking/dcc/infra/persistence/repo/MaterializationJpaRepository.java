@@ -14,6 +14,9 @@ public interface MaterializationJpaRepository extends JpaRepository<Materializat
 
     Optional<MaterializationEntity> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    Optional<MaterializationEntity> findByTenantIdAndApplicationCodeAndTargetKindAndTargetName(
+            UUID tenantId, String applicationCode, String targetKind, String targetName);
+
     List<MaterializationEntity> findAllByTenantId(UUID tenantId);
 
     List<MaterializationEntity> findAllByTenantIdAndApplicationCode(UUID tenantId, String applicationCode);

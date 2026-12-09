@@ -226,7 +226,7 @@ export interface ImpactResponse {
 
 /** Export wire types (GET/POST /api/v1/exports). */
 export interface ExportCatalog {
-  types: { type: string; formats: string[]; dialects: string[]; templateCode: string }[]
+  types: { type: string; formats: string[]; dialects: string[]; templateCode: string; description?: string }[]
   formats: { format: string; extension: string; mediaType: string }[]
   templates: { code: string; type: string; formats: string[] }[]
   applications: { code: string; materializations: number }[]

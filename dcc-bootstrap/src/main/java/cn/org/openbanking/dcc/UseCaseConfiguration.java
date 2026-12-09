@@ -28,6 +28,9 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
+import cn.org.openbanking.dcc.app.ddl.DdlScriptRenderer;
+import cn.org.openbanking.dcc.app.ddl.DdlScriptUseCase;
+import cn.org.openbanking.dcc.domain.ddl.DdlScriptStore;
 import cn.org.openbanking.dcc.domain.export.DialectRegistry;
 import cn.org.openbanking.dcc.domain.export.ExportFileStore;
 import cn.org.openbanking.dcc.domain.export.ExportJobStore;
@@ -96,10 +99,17 @@ public class UseCaseConfiguration {
     }
 
     @Bean
+    public DdlScriptUseCase ddlScriptUseCase(DdlScriptStore ddlScripts, DdlScriptRenderer renderer,
+                                             IdGenerator ids, Clock clock, TenantProvider tenants) {
+        return new DdlScriptUseCase(ddlScripts, renderer, ids, clock, tenants);
+    }
+
+    @Bean
     public MapUseCase mapUseCase(EntityRepository entities, DictionaryRepository dictionaries,
                                  MaterializationStore materializations, ArtifactStore artifacts,
-                                 TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes) {
-        return new MapUseCase(entities, dictionaries, materializations, artifacts, tenants, ids, hashes);
+                                 TenantProvider tenants, IdGenerator ids, MaterializationHasher hashes,
+                                 DdlScriptUseCase ddlScripts) {
+        return new MapUseCase(entities, dictionaries, materializations, artifacts, tenants, ids, hashes, ddlScripts);
     }
 
     @Bean
@@ -199,8 +209,9 @@ public class UseCaseConfiguration {
                                        MaterializationStore materializations, DictionaryRepository dictionaries,
                                        EntityRepository entities, ReferenceCounter references,
                                        ConceptRepository concepts, TenantProvider tenants,
-                                       TaskExecutor exportTaskExecutor, DialectRegistry dialects, IdGenerator ids) {
+                                       TaskExecutor exportTaskExecutor, DialectRegistry dialects, IdGenerator ids,
+                                       DdlScriptStore ddlScripts) {
         return new ExportUseCase(jobs, handlers, files, materializations, dictionaries, entities, references,
-                concepts, ids, tenants, exportTaskExecutor, dialects);
+                concepts, ids, tenants, exportTaskExecutor, dialects, ddlScripts);
     }
 }

@@ -36,6 +36,18 @@ public class JpaMaterializationRepository implements MaterializationStore {
     }
 
     @Override
+    public Materialization update(Materialization materialization) {
+        return save(materialization);
+    }
+
+    @Override
+    public Optional<Materialization> findByTarget(Code applicationCode, TargetKind targetKind, String targetName) {
+        return rows.findByTenantIdAndApplicationCodeAndTargetKindAndTargetName(
+                        tenants.current().value(), applicationCode.value(), targetKind.name(), targetName)
+                .map(row -> codec.readMaterialization(row.getContent()));
+    }
+
+    @Override
     public Optional<Materialization> findById(UUID id) {
         return rows.findByIdAndTenantId(id, tenants.current().value())
                 .map(row -> codec.readMaterialization(row.getContent()));
