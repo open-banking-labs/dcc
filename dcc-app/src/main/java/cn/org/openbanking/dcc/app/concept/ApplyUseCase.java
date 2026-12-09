@@ -136,28 +136,40 @@ public class ApplyUseCase {
         }
 
         String versionText = Definitions.text(payload, "baseVersion", null);
-        LogicalEntity current = (versionText == null
+        LogicalEntity base = (versionText == null
                 ? entities.findCurrent(code)
                 : entities.find(code, SemVer.parse(versionText)))
                 .orElseThrow(() -> new NotFoundException("Entity not found: " + code.value()));
 
-        for (Code fieldCode : removals(payload, current)) {
+        List<Code> removals = removals(payload, base);
+        List<LogicalField> additions = additions(payload, base).stream()
+                .map(field -> Definitions.field(field, entities))
+                .toList();
+
+        // Classify every change against the original snapshot. A compatible field applied earlier
+        // in the same request must never turn a published base into a draft for the next field.
+        ChangeRequestProposal blocking = breakingProposal(base, removals, additions);
+        if (blocking != null) {
+            return breaking(blocking, command.message());
+        }
+
+        LogicalEntity current = base;
+        for (Code fieldCode : removals) {
             try {
                 VersionDecision decision = current.removeField(fieldCode, proposal -> false);
                 if (decision.kind() == ChangeKind.BREAKING) {
-                    return breaking(proposal(current, "REMOVE_FIELD", fieldCode), command.message());
+                    return breaking(proposal(base, "REMOVE_FIELD", fieldCode), command.message());
                 }
                 current = decision.entity();
             } catch (BreakingRequiresApprovalException error) {
                 return breaking(proposalOf(error), command.message());
             }
         }
-        for (Map<String, Object> fieldPayload : additions(payload, current)) {
-            LogicalField field = Definitions.field(fieldPayload, entities);
+        for (LogicalField field : additions) {
             try {
                 VersionDecision decision = current.addField(field);
                 if (decision.kind() == ChangeKind.BREAKING) {
-                    return breaking(proposal(current, "ADD_FIELD", field.code()), command.message());
+                    return breaking(proposal(base, "ADD_FIELD", field.code()), command.message());
                 }
                 current = decision.entity();
             } catch (BreakingRequiresApprovalException error) {
@@ -167,6 +179,19 @@ public class ApplyUseCase {
         LogicalEntity saved = entities.save(current);
         return new Result(saved.code().value(), saved.version().toString(), saved.status().name(),
                 ChangeKind.COMPATIBLE, null);
+    }
+
+    private static ChangeRequestProposal breakingProposal(LogicalEntity base, List<Code> removals,
+                                                          List<LogicalField> additions) {
+        if (!base.status().isPublished()) {
+            return null;
+        }
+        if (!removals.isEmpty()) {
+            return proposal(base, "REMOVE_FIELD", removals.get(0));
+        }
+        return additions.stream().filter(LogicalField::required).findFirst()
+                .map(field -> proposal(base, "ADD_REQUIRED_FIELD", field.code()))
+                .orElse(null);
     }
 
     private Result breaking(ChangeRequestProposal proposal, String message) {

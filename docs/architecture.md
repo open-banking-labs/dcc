@@ -1,6 +1,6 @@
 # 架构
 
-> 状态：目标架构，代码未开始
+> 状态：v2 已实现，见 [STATUS](STATUS.md)
 > 更新：2026-12-08
 > 相关：[PLAN](PLAN.md) · [宪法](constitution.md) · [ADR-0001](adr/0001-five-layer-metadata-model.md)
 

@@ -4,21 +4,16 @@ import cn.org.openbanking.dcc.app.drift.DatabaseDriftUseCase;
 import cn.org.openbanking.dcc.app.drift.DatabaseDriftUseCase.Finding;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.support.AppFixture;
-import cn.org.openbanking.dcc.domain.artifact.Artifact;
-import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
-import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import org.junit.jupiter.api.Test;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,14 +35,14 @@ class DatabaseDriftUseCaseTest {
         assertThat(finding.ref()).isEqualTo("crm.customer");
         assertThat(finding.column()).isNull();
         assertThat(finding.severity()).isEqualTo("ERROR");
-        assertThat(finding.message()).contains("crm.customer");
+        assertThat(finding.message()).contains("public.customer");
     }
 
     @Test
     void missingColumnIsReportedAsError() {
         map();
         DatabaseDriftUseCase useCase = useCase(new FakeTargetSchema(
-                Map.of("crm.customer", Set.of("id"))));
+                Map.of("public.customer", Set.of("id"))));
 
         List<Finding> findings = useCase.execute(command()).findings();
 
@@ -64,7 +59,7 @@ class DatabaseDriftUseCaseTest {
     void extraColumnIsReportedAsWarning() {
         map();
         DatabaseDriftUseCase useCase = useCase(new FakeTargetSchema(
-                Map.of("crm.customer", Set.of("id", "mobile", "legacy"))));
+                Map.of("public.customer", Set.of("id", "mobile", "legacy"))));
 
         List<Finding> findings = useCase.execute(command()).findings();
 
@@ -78,32 +73,12 @@ class DatabaseDriftUseCaseTest {
     }
 
     @Test
-    void tableWithoutDotUsesPublicSchema() {
+    void defaultSchemaCanBeOverridden() {
         map();
-        var materialization = fixture.materializations.findByApplication(new Code("crm")).get(0);
-        Artifact bare = new Artifact(UUID.randomUUID(), fixture.tenants.current(), materialization.id(),
-                TargetKind.TABLE, "bare_table", "sha256:test", Instant.now());
-        ArtifactStore store = new ArtifactStore() {
-            @Override
-            public Artifact save(Artifact artifact) {
-                return artifact;
-            }
+        DatabaseDriftUseCase useCase = new DatabaseDriftUseCase(fixture.artifacts, fixture.materializations,
+                Optional.of(new FakeTargetSchema(Map.of("crm.customer", Set.of("id", "mobile")))), "crm");
 
-            @Override
-            public List<Artifact> findByApplication(Code applicationCode) {
-                return List.of(bare);
-            }
-
-            @Override
-            public void deleteByMaterialization(UUID materializationId) {
-            }
-        };
-        DatabaseDriftUseCase useCase = new DatabaseDriftUseCase(store, fixture.materializations,
-                Optional.of(new FakeTargetSchema(Map.of())));
-
-        assertThat(useCase.execute(command()).findings())
-                .extracting(Finding::message)
-                .anySatisfy(message -> assertThat(message).contains("public.bare_table"));
+        assertThat(useCase.execute(command()).findings()).isEmpty();
     }
 
     @Test

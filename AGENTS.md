@@ -36,11 +36,14 @@ README、PLAN 是给人看的，不给 Agent 当规则。
 ## 命令
 
 ```bash
-make gate    # 唯一裁决入口：编译 + 单测 + 分层 + 契约 + 文档
-make test    # 单测
-make arch    # ArchUnit 分层规则
-make docs    # 死链 / 过期 / 场景覆盖
-make run     # 本地起应用（/api + /mcp）
+make gate    # 唯一裁决入口：test + docs + console
+make test    # 单测（./mvnw -q test）
+make docs    # Markdown 死链检查
+make console # 控制台构建（cd dcc-console && npm run build）
+make arch    # ArchUnit 分层规则（保留）
+make e2e     # JWT 模式 Playwright 端到端（scripts/e2e-jwt.sh）
+make build   # 跳过测试打包
+make run     # 本地起应用（/api + /mcp，默认 dev）
 ```
 
 ## 导航

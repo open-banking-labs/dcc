@@ -1,6 +1,6 @@
 # DCC v2 · 诉求梳理与落地计划
 
-> 状态：规划中，目标态已定，代码未开始
+> 状态：v2 已实现，见 [STATUS](STATUS.md)
 > 更新：2026-12-08
 > **本文是诉求与路线，不是当前状态。** 当前状态看 [README](../README.md)，设计看 [architecture](architecture.md)。
 

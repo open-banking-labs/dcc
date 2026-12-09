@@ -81,15 +81,15 @@ public class JpaEntityRepository implements EntityRepository, EntityReader {
     @Override
     public Optional<LogicalEntity> read(Code entityCode, SemVer entityVersion) {
         return identities.findByTenantIdAndCode(tenants.current().value(), entityCode.value())
-                .flatMap(row -> versions.findByEntityIdAndVersion(row.getId(), entityVersion.toString()))
-                .map(row -> {
-                    LogicalEntity restored = codec.readEntity(row.getContent());
-                    if (!row.getContentHash().equals(restored.contentHash())) {
-                        throw new ValidationFailedException("Entity version hash does not match its snapshot",
-                                "contentHash");
-                    }
-                    return restored;
-                });
+                .flatMap(identity -> versions.findByEntityIdAndVersion(identity.getId(), entityVersion.toString())
+                        .map(version -> {
+                            LogicalEntity restored = codec.readEntity(version.getContent());
+                            if (!version.getContentHash().equals(restored.contentHash())) {
+                                throw new ValidationFailedException("Entity version hash does not match its snapshot",
+                                        "contentHash");
+                            }
+                            return withCurrentStatus(restored, identity);
+                        }));
     }
 
     @Override
@@ -107,11 +107,26 @@ public class JpaEntityRepository implements EntityRepository, EntityReader {
     @Override
     public List<LogicalEntity> versions(Code code) {
         return identities.findByTenantIdAndCode(tenants.current().value(), code.value())
-                .map(row -> versions.findByEntityId(row.getId()).stream()
-                        .map(version -> codec.readEntity(version.getContent()))
+                .map(identity -> versions.findByEntityId(identity.getId()).stream()
+                        .map(version -> withCurrentStatus(codec.readEntity(version.getContent()), identity))
                         .sorted(Comparator.comparing(LogicalEntity::version))
                         .toList())
                 .orElseGet(List::of);
+    }
+
+    /** Lifecycle status lives on the logical entity row; version snapshots must never be rewritten for it. */
+    private static LogicalEntity withCurrentStatus(LogicalEntity restored, LogicalEntityRow identity) {
+        if (identity.getCurrentVersion() == null
+                || !identity.getCurrentVersion().equals(restored.version().toString())) {
+            return restored;
+        }
+        LifecycleStatus current = LifecycleStatus.valueOf(identity.getStatus());
+        if (current == restored.status()) {
+            return restored;
+        }
+        return LogicalEntity.restore(restored.id(), restored.code(), restored.name(), restored.conceptCode(),
+                restored.description(), restored.version(), current, restored.extendsCode().orElse(null),
+                restored.fields(), restored.contentHash());
     }
 
     @Override
@@ -153,19 +168,12 @@ public class JpaEntityRepository implements EntityRepository, EntityReader {
                 throw new ValidationFailedException("Version already persists different content: " + requestedVersion,
                         "version");
             }
-            stored.setStatus(entity.status().name());
-            stored.setContent(codec.writeEntity(entity));
-            versions.flush();
             storedVersion = requestedVersion;
         } else {
             Optional<LogicalEntityVersionEntity> sameContent =
                     versions.findByEntityIdAndContentHash(entityId, entity.contentHash());
             if (sameContent.isPresent()) {
-                LogicalEntityVersionEntity stored = sameContent.get();
-                stored.setStatus(entity.status().name());
-                stored.setContent(codec.writeEntity(entity));
-                versions.flush();
-                storedVersion = stored.getVersion();
+                storedVersion = sameContent.get().getVersion();
             } else {
                 versions.saveAndFlush(new LogicalEntityVersionEntity(UUID.randomUUID(), entityId, requestedVersion,
                         codec.writeEntity(entity), entity.contentHash(), entity.status().name(), null, null));

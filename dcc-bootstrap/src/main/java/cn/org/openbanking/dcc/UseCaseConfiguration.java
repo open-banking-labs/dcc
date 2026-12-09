@@ -32,6 +32,7 @@ import cn.org.openbanking.dcc.domain.model.ChangeRequestStore;
 import cn.org.openbanking.dcc.domain.platform.PlatformStore;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -94,8 +95,9 @@ public class UseCaseConfiguration {
     @Bean
     public DatabaseDriftUseCase databaseDriftUseCase(ArtifactStore artifacts,
                                                      MaterializationStore materializations,
-                                                     Optional<TargetSchema> target) {
-        return new DatabaseDriftUseCase(artifacts, materializations, target);
+                                                     Optional<TargetSchema> target,
+                                                     @Value("${dcc.drift.default-schema:public}") String defaultSchema) {
+        return new DatabaseDriftUseCase(artifacts, materializations, target, defaultSchema);
     }
 
     @Bean

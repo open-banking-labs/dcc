@@ -3,6 +3,7 @@ package cn.org.openbanking.dcc.app;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.governance.ChangeRequestUseCase;
 import cn.org.openbanking.dcc.app.support.AppFixture;
+import cn.org.openbanking.dcc.domain.governance.ApprovalPendingException;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequest;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestStatus;
@@ -10,7 +11,9 @@ import cn.org.openbanking.dcc.domain.platform.QuotaExceededException;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ErrorCode;
+import cn.org.openbanking.dcc.domain.shared.NotFoundException;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -67,10 +70,72 @@ class QuotaAndChangeRequestListTest {
                 .containsExactly(pending.id());
     }
 
+    @Test
+    void approveChecksPendingBeforeApplyingDiffAndSecondApprovalIsRejected() {
+        ChangeRequestRepository repository = new InMemoryChangeRequests();
+        ChangeRequest pending = removalRequest(UUID.randomUUID(), ChangeRequestStatus.PENDING);
+        repository.save(pending);
+        AtomicInteger audits = new AtomicInteger();
+        ChangeRequestUseCase useCase = new ChangeRequestUseCase(repository, fixture.entities,
+                (actor, action, targetType, targetCode, detail) -> audits.incrementAndGet());
+
+        assertThat(useCase.approve(pending.id(), "bob", "ok").status())
+                .isEqualTo(ChangeRequestStatus.APPROVED);
+        assertThat(fixture.entities.hasVersion("customer", "2.0.0")).isTrue();
+
+        assertThatThrownBy(() -> useCase.approve(pending.id(), "bob", "again"))
+                .isInstanceOf(ApprovalPendingException.class)
+                .satisfies(error -> assertThat(((DomainException) error).code()).isEqualTo("APPROVAL_PENDING"));
+        assertThat(fixture.entities.versions(fixture.customerCode)).hasSize(2);
+        assertThat(audits.get()).isEqualTo(1);
+    }
+
+    @Test
+    void decidedRequestIsRejectedBeforeDiffIsApplied() {
+        ChangeRequestRepository repository = new InMemoryChangeRequests();
+        ChangeRequest approved = request("missing", ChangeRequestStatus.APPROVED);
+        repository.save(approved);
+        ChangeRequestUseCase useCase = new ChangeRequestUseCase(repository, fixture.entities,
+                (actor, action, targetType, targetCode, detail) -> { });
+
+        assertThatThrownBy(() -> useCase.approve(approved.id(), "bob", "again"))
+                .isInstanceOf(ApprovalPendingException.class);
+    }
+
+    @Test
+    void failedApplyDiffLeavesRequestPendingAndWritesNoAudit() {
+        ChangeRequestRepository repository = new InMemoryChangeRequests();
+        ChangeRequest pending = request("missing", ChangeRequestStatus.PENDING);
+        repository.save(pending);
+        AtomicInteger audits = new AtomicInteger();
+        ChangeRequestUseCase useCase = new ChangeRequestUseCase(repository, fixture.entities,
+                (actor, action, targetType, targetCode, detail) -> audits.incrementAndGet());
+
+        assertThatThrownBy(() -> useCase.approve(pending.id(), "bob", "ok"))
+                .isInstanceOf(NotFoundException.class);
+        assertThat(repository.findById(pending.id()).orElseThrow().status())
+                .isEqualTo(ChangeRequestStatus.PENDING);
+        assertThat(audits.get()).isZero();
+    }
+
+    @Test
+    void approvalMethodsAreTransactional() throws Exception {
+        assertThat(ChangeRequestUseCase.class.getMethod("approve", UUID.class, String.class, String.class)
+                .isAnnotationPresent(Transactional.class)).isTrue();
+        assertThat(ChangeRequestUseCase.class.getMethod("reject", UUID.class, String.class, String.class)
+                .isAnnotationPresent(Transactional.class)).isTrue();
+    }
+
     private static ChangeRequest request(String suffix, ChangeRequestStatus status) {
         return ChangeRequest.restore(UUID.randomUUID(), new Code("customer." + suffix), "ENTITY", "BREAKING",
                 Map.of("op", "REMOVE_FIELD", "fieldCode", "customer." + suffix + ".mobile"), status,
                 "agent", Instant.now(), null, null, null);
+    }
+
+    private static ChangeRequest removalRequest(UUID id, ChangeRequestStatus status) {
+        return ChangeRequest.restore(id, new Code("customer"), "ENTITY", "BREAKING",
+                Map.of("op", "REMOVE_FIELD", "fieldCode", "customer.mobile"), status,
+                "alice", Instant.now(), null, null, null);
     }
 
     private static Map<String, Object> entityPayload(String code) {

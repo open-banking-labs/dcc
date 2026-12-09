@@ -10,6 +10,7 @@ import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.model.VersionDecision;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -32,15 +33,17 @@ public class ChangeRequestUseCase {
         return status == null ? requests.findAll() : requests.findByStatus(status);
     }
 
+    @Transactional
     public ChangeRequest approve(UUID id, String actor, String note) {
         ChangeRequest request = load(id);
-        applyDiff(request);
         ChangeRequest approved = request.approve(new DecisionPayload(actor, Instant.now(), note));
+        applyDiff(request);
         requests.save(approved);
         audit.record(actor, "APPROVE", request.targetType(), request.target().value(), request.diffSummary());
         return approved;
     }
 
+    @Transactional
     public ChangeRequest reject(UUID id, String actor, String note) {
         ChangeRequest request = load(id);
         ChangeRequest rejected = request.reject(actor, Instant.now());

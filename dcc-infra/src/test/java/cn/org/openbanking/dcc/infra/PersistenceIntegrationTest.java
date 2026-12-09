@@ -98,6 +98,28 @@ class PersistenceIntegrationTest {
     }
 
     @Test
+    void statusChangeOnlyUpdatesLogicalEntityRowAndKeepsVersionSnapshot() {
+        Fixture fixture = fixture("snapshot");
+        LogicalEntity draft = fixture.entity();
+        entities.save(draft);
+        UUID entityId = entityId(draft);
+        String contentBefore = versionValue(entityId, "content");
+        String hashBefore = versionValue(entityId, "content_hash");
+        String statusBefore = versionValue(entityId, "status");
+
+        entities.save(draft.publish());
+
+        assertThat(versionCount(draft)).isEqualTo(1);
+        assertThat(versionValue(entityId, "content")).isEqualTo(contentBefore);
+        assertThat(versionValue(entityId, "content_hash")).isEqualTo(hashBefore);
+        assertThat(versionValue(entityId, "status")).isEqualTo(statusBefore);
+        assertThat(jdbc.queryForObject("select status from logical_entity where id = ?", String.class, entityId))
+                .isEqualTo("ACTIVE");
+        assertThat(entities.read(draft.code(), draft.version()).orElseThrow().status())
+                .isEqualTo(LifecycleStatus.ACTIVE);
+    }
+
+    @Test
     void s03_readsRequestedVersionAndRejectsTamperedHash() {
         Fixture fixture = fixture("s03");
         LogicalEntity original = fixture.entity();
@@ -235,6 +257,11 @@ class PersistenceIntegrationTest {
     private UUID entityId(LogicalEntity entity) {
         return jdbc.queryForObject("select id from logical_entity where tenant_id = ? and code = ?", UUID.class,
                 FixedTenantProvider.TENANT_A.value(), entity.code().value());
+    }
+
+    private String versionValue(UUID entityId, String column) {
+        return jdbc.queryForObject("select " + column
+                + " from logical_entity_version where entity_id = ? and version = '1.1.0'", String.class, entityId);
     }
 
     private record Fixture(Concept concept, DictionaryItem idDictionary, DictionaryItem mobileDictionary,

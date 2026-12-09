@@ -57,6 +57,17 @@ class LogicalEntityTest {
     }
 
     @Test
+    void s05_addFieldRejectsSecondIdentityField() {
+        LogicalEntity draft = entity(new Code("customer"), null, List.of(identity(new Code("customer.id"))));
+
+        DomainException error = catchThrowableOfType(
+                () -> draft.addField(identity(new Code("customer.otherid"))), DomainException.class);
+
+        assertThat(error).isNotNull();
+        assertThat(error.errorCode()).isEqualTo(ErrorCode.IDENTITY_AMBIGUOUS);
+    }
+
+    @Test
     void s06_rejectsExtendsCycle() {
         LogicalEntity base = entity(new Code("base"), null, List.of(identity(new Code("base.id")))).publish();
         references.entity(base);

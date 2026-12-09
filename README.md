@@ -25,6 +25,18 @@ Agent 在写任何表结构或接口之前，默认先来这里查、校验；�
 可运行的第一版：领域内核、持久化、REST/MCP、生成器、控制台、治理端点已落地。
 进度与缺口见 [docs/STATUS.md](docs/STATUS.md)。
 
+## 从 clean clone 到 UI
+
+```bash
+git clone <仓库地址> dcc && cd dcc
+./scripts/build-console.sh        # npm install + npm run build，dist 拷入 dcc-bootstrap 静态资源
+./mvnw -q -DskipTests package     # 构建后端 jar
+java -jar dcc-bootstrap/target/dcc-bootstrap-2.0.0-SNAPSHOT.jar
+# 打开 http://localhost:8080/
+```
+
+默认 `dcc.security.mode=dev`：无需 token，固定默认租户；部署时切 `jwt`（见下）。
+
 ## 启动方式
 
 ### 本地 dev

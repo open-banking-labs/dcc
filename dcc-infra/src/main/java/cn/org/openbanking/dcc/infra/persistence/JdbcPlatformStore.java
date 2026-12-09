@@ -8,6 +8,7 @@ import cn.org.openbanking.dcc.domain.platform.TenantRow;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,14 +86,25 @@ public class JdbcPlatformStore implements PlatformStore {
     }
 
     @Override
+    @Transactional
     public void saveInvoice(Invoice invoice) {
-        jdbc.update("merge into invoice (id, tenant_id, period, total_cents, status) key (tenant_id, period) "
-                        + "values (?, ?, ?, ?, ?)", invoice.id(), tenantId(invoice.tenantCode()),
-                invoice.period(), invoice.totalCents(), invoice.status());
-        jdbc.update("delete from invoice_line where invoice_id = ?", invoice.id());
+        UUID tenantId = tenantId(invoice.tenantCode());
+        List<UUID> existing = jdbc.query("select id from invoice where tenant_id = ? and period = ?",
+                (rs, rowNum) -> rs.getObject("id", UUID.class), tenantId, invoice.period());
+        UUID invoiceId;
+        if (existing.isEmpty()) {
+            invoiceId = invoice.id();
+            jdbc.update("insert into invoice (id, tenant_id, period, total_cents, status) values (?, ?, ?, ?, ?)",
+                    invoiceId, tenantId, invoice.period(), invoice.totalCents(), invoice.status());
+        } else {
+            invoiceId = existing.get(0);
+            jdbc.update("update invoice set total_cents = ?, status = ? where id = ?",
+                    invoice.totalCents(), invoice.status(), invoiceId);
+        }
+        jdbc.update("delete from invoice_line where invoice_id = ?", invoiceId);
         for (InvoiceLine line : invoice.lines()) {
             jdbc.update("insert into invoice_line (invoice_id, metric, quantity, unit_price_cents, amount_cents) "
-                            + "values (?, ?, ?, ?, ?)", invoice.id(), line.metric(), line.quantity(),
+                            + "values (?, ?, ?, ?, ?)", invoiceId, line.metric(), line.quantity(),
                     line.unitPriceCents(), line.amountCents());
         }
     }

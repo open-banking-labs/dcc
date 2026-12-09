@@ -12,16 +12,16 @@
 | 用例层（search/validate/apply/map/describe） | 可用 | 用例测试 |
 | 生成器（DDL/OpenAPI/DTO/校验类） | 可用 | 25 个测试，字节级确定性 |
 | REST `/api/v1` | 可用 | 控制器测试 + 真实 HTTP 冒烟 |
-| MCP `/mcp`（7 个工具） | 可用 | 真实 MCP 握手与 tools/call |
+| MCP `/mcp`（8 个工具） | 可用 | 真实 MCP 握手与 tools/call |
 | 控制台（7 个页面） | 可用 | `npm run build` 通过 |
 | 质量规则 CRUD 与求值 | 可用 | 真实 HTTP：规则阻断 DDL 生成 |
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
 | 平台面（租户/套餐/计量/账单/配额/支付） | 可用 | 测试 + 配额阻断 + fake 支付 |
 | Docker 打包 | 可用 | 首尔机镜像 + compose（Postgres），compose 默认 jwt |
 | Go CLI | 可用 | 首尔机构建，对 18081 实例 map/generate 成功 |
-| 鉴权 | 可用 | dev/jwt 双模式；审批端点仅 DCC_ADMIN；JWT 校验 iss/exp 与短密钥启动失败；12 个安全测试 |
-| 漂移 / @MetaRef | 可用 | 元数据 3 类 + 目标库表/列漂移 + 注解校验器 |
-| E2E | 可用 | Playwright 4 用例通过 |
+| 鉴权 | 可用 | dev/jwt 双模式；默认 dev / 部署 jwt；审批端点仅 DCC_ADMIN；JWT 校验 iss/exp 与短密钥启动失败；13 个安全测试 |
+| 漂移 / @MetaRef | 可用 | 元数据漂移（版本滞后 / 载体缺失 / 哈希不符） + 目标库表/列结构漂移 + 注解校验器 |
+| E2E | 可用 | Playwright 5 用例通过（含 JWT） |
 | CI | 已写 | GitHub Actions 四个 job，本机逐项复现 |
 
 真实冒烟记录：
@@ -31,13 +31,12 @@
 
 ## 已知缺口（不在本轮目标内）
 
-1. **数据库漂移检测**：尚未对真实库做结构比对；`@MetaRef` 构建期校验器未实现。
-2. **控制台浏览器级验证**：只做了构建与 HTTP 冒烟，没有自动化 UI 测试。
-3. **支付渠道**：账单模型可用，未接支付。
+1. **支付渠道**：账单模型可用，未接支付。
 
 ## 怎么跑
 
 ```bash
+make gate                             # test + docs + console，唯一裁决入口
 ./scripts/remote-build.sh ./mvnw -q test   # 在首尔构建机跑测试
 ./mvnw -q test                      # 本机也能跑
 ./mvnw -q -DskipTests package       # 构建 jar

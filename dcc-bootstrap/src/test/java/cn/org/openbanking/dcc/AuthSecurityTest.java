@@ -91,6 +91,13 @@ class AuthSecurityTest {
     }
 
     @Test
+    void unknownExtensionlessRouteIsNotPublicInJwtMode() throws Exception {
+        mvc.perform(get("/admin-secret"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
     void readerCanListConceptsButCannotCreate() throws Exception {
         mvc.perform(get("/api/v1/concepts")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token(TENANT, "DCC_READER"))))

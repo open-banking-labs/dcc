@@ -111,6 +111,7 @@ public final class LogicalEntity {
         List<LogicalField> nextFields = new ArrayList<>(fields);
         nextFields.add(field);
         assertUniqueFieldCodes(nextFields);
+        assertSingleIdentity(nextFields);
         if (status.isPublished() && field.required()) {
             throw new BreakingRequiresApprovalException(
                     "Adding a required field requires an approved ChangeRequest", proposal("ADD_REQUIRED_FIELD", field.code()));

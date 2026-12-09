@@ -41,12 +41,20 @@ public class DatabaseDriftUseCase {
     private final ArtifactStore artifacts;
     private final MaterializationStore materializations;
     private final Optional<TargetSchema> target;
+    private final String schemaName;
 
     public DatabaseDriftUseCase(ArtifactStore artifacts, MaterializationStore materializations,
                                 Optional<TargetSchema> target) {
+        this(artifacts, materializations, target, DEFAULT_SCHEMA);
+    }
+
+    public DatabaseDriftUseCase(ArtifactStore artifacts, MaterializationStore materializations,
+                                Optional<TargetSchema> target, String defaultSchema) {
         this.artifacts = Objects.requireNonNull(artifacts, "artifacts");
         this.materializations = Objects.requireNonNull(materializations, "materializations");
         this.target = Objects.requireNonNull(target, "target");
+        this.schemaName = defaultSchema == null || defaultSchema.isBlank()
+                ? DEFAULT_SCHEMA : defaultSchema.trim();
     }
 
     @Transactional(readOnly = true)
@@ -74,10 +82,8 @@ public class DatabaseDriftUseCase {
     private void checkArtifact(Artifact artifact, Materialization materialization, TargetSchema schema,
                                List<Finding> findings) {
         String ref = artifact.ref();
-        int separator = ref.indexOf('.');
-        String schemaName = separator < 0 ? DEFAULT_SCHEMA : ref.substring(0, separator);
-        String table = separator < 0 ? ref : ref.substring(separator + 1);
-        if (schemaName.isBlank() || table.isBlank()) {
+        String table = materialization.targetName();
+        if (table.isBlank()) {
             return;
         }
         if (!schema.tableExists(schemaName, table)) {

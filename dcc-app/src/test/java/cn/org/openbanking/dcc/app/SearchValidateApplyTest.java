@@ -102,6 +102,23 @@ class SearchValidateApplyTest {
     }
 
     @Test
+    void s06_mixedOptionalAndRequiredAdditionsRequireApproval() {
+        ApplyUseCase.Result result = applyUseCase().execute(new ApplyUseCase.Command(MetadataKind.ENTITY,
+                Map.of("code", "customer",
+                        "addFields", List.of(nicknameField(), requiredEmailField())),
+                ApplyMode.EXTEND, "feat(customer): add nickname and mandatory email"));
+
+        assertThat(result.changeKind()).isEqualTo(ChangeKind.BREAKING);
+        assertThat(result.status()).isEqualTo("PENDING_APPROVAL");
+        assertThat(result.changeRequestId()).isNotBlank();
+        assertThat(fixture.changeRequests.proposals()).hasSize(1);
+        assertThat(fixture.entities.versions(fixture.customerCode)).hasSize(1);
+        assertThat(fixture.entities.hasVersion("customer", "1.2.0")).isFalse();
+        assertThat(fixture.entities.hasVersion("customer", "1.3.0")).isFalse();
+        assertThat(fixture.entities.findCurrent(fixture.customerCode).orElseThrow().fields()).hasSize(2);
+    }
+
+    @Test
     void applyRequiresMessage() {
         assertThatThrownBy(() -> applyUseCase().execute(new ApplyUseCase.Command(MetadataKind.CONCEPT,
                 Map.of("code", "customer.nomessage", "name", "No message"), ApplyMode.CREATE, " ")))
@@ -121,5 +138,10 @@ class SearchValidateApplyTest {
     private static Map<String, Object> nicknameField() {
         return Map.of("code", "customer.nickname", "name", "昵称", "dictionaryCode", "basic.text",
                 "required", false, "identity", false, "sensitivity", "PUBLIC");
+    }
+
+    private static Map<String, Object> requiredEmailField() {
+        return Map.of("code", "customer.email", "name", "邮箱", "dictionaryCode", "basic.text",
+                "required", true, "identity", false, "sensitivity", "PUBLIC");
     }
 }

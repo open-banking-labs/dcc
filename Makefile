@@ -1,4 +1,4 @@
-.PHONY: gate test arch docs build run clean
+.PHONY: gate test arch docs console e2e build run clean
 
 test:
 	./mvnw -q test
@@ -9,8 +9,14 @@ arch:
 docs:
 	python3 scripts/check-docs.py
 
-gate: test docs
+console:
+	cd dcc-console && npm run build
+
+gate: test docs console
 	@echo "gate: OK"
+
+e2e:
+	bash scripts/e2e-jwt.sh
 
 build:
 	./mvnw -q -DskipTests package

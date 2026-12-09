@@ -26,7 +26,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -43,9 +42,15 @@ public class JwtSecurityConfiguration {
 
     private static final String ROLES_CLAIM = "roles";
 
-    /** Client-side routes have no file extension; API/MCP/actuator prefixes are reserved. */
-    private static final String EXTENSIONLESS_ROUTE =
-            "^/(?!api($|/)|mcp($|/)|actuator($|/)|assets($|/)|error($|/))[^.]+(?:/[^.]+)*/?$";
+    /** Explicit SPA routes only: an unknown extensionless path must not become public. */
+    private static final List<String> PUBLIC_ROUTES = List.of(
+            "/", "/search",
+            "/concepts", "/concepts/**",
+            "/dictionaries", "/dictionaries/**",
+            "/entities", "/entities/**",
+            "/materializations", "/generate", "/impact",
+            "/quality-rules", "/change-requests", "/admin",
+            "/assets/**", "/index.html", "/favicon.ico");
 
     @Bean
     public JwtDecoder jwtDecoder(SecurityProperties properties) {
@@ -86,9 +91,8 @@ public class JwtSecurityConfiguration {
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/actuator/health", "/error", "/", "/index.html").permitAll()
-                        .requestMatchers("/assets/**").permitAll()
-                        .requestMatchers(RegexRequestMatcher.regexMatcher(EXTENSIONLESS_ROUTE)).permitAll()
+                        .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers(PUBLIC_ROUTES.toArray(String[]::new)).permitAll()
                         .requestMatchers("/api/admin", "/api/admin/**").hasAuthority("DCC_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/change-requests/*/approve",
                                 "/api/v1/change-requests/*/reject").hasAuthority("DCC_ADMIN")
