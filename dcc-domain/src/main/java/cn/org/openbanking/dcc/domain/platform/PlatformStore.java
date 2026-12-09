@@ -23,14 +23,22 @@ public interface PlatformStore {
 
     int entityCount(String tenantCode);
 
-    void saveInvoice(Invoice invoice);
+    /** Returns the invoice as persisted; a PAID/PROCESSING invoice is never rewritten to ISSUED. */
+    Invoice saveInvoice(Invoice invoice);
 
     Optional<Invoice> findInvoice(String tenantCode, UUID id);
 
     /** Reads the invoice while holding its row lock for the surrounding transaction. */
     Optional<Invoice> findInvoiceForUpdate(String tenantCode, UUID id);
 
-    void markPaid(UUID id);
+    /** Conditional transition ISSUED -> PROCESSING; true only for the attempt that won the claim. */
+    boolean claim(String tenantCode, UUID id);
+
+    /** Conditional transition PROCESSING -> PAID. */
+    boolean markPaid(UUID id);
+
+    /** Conditional transition PROCESSING -> ISSUED, used to release a failed charge for retry. */
+    boolean release(UUID id, String reason);
 
     List<Invoice> invoices(String tenantCode);
 }

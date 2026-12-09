@@ -87,22 +87,32 @@ public class JdbcPlatformStore implements PlatformStore {
 
     @Override
     @Transactional
-    public void saveInvoice(Invoice invoice) {
+    public Invoice saveInvoice(Invoice invoice) {
         UUID tenantId = tenantId(invoice.tenantCode());
-        List<UUID> existing = jdbc.query("select id from invoice where tenant_id = ? and period = ?",
-                (rs, rowNum) -> rs.getObject("id", UUID.class), tenantId, invoice.period());
-        UUID invoiceId;
+        List<InvoiceState> existing = jdbc.query("select id, status from invoice where tenant_id = ? and period = ?",
+                (rs, rowNum) -> new InvoiceState(rs.getObject("id", UUID.class), rs.getString("status")),
+                tenantId, invoice.period());
         if (existing.isEmpty()) {
-            invoiceId = invoice.id();
+            UUID invoiceId = invoice.id();
             jdbc.update("insert into invoice (id, tenant_id, period, total_cents, status) values (?, ?, ?, ?, ?)",
                     invoiceId, tenantId, invoice.period(), invoice.totalCents(), invoice.status());
-        } else {
-            invoiceId = existing.get(0);
-            jdbc.update("update invoice set total_cents = ?, status = ? where id = ?",
-                    invoice.totalCents(), invoice.status(), invoiceId);
+            replaceLines(invoiceId, invoice.lines());
+            return invoice;
         }
+        InvoiceState current = existing.get(0);
+        if (Invoice.PAID.equals(current.status()) || Invoice.PROCESSING.equals(current.status())) {
+            return findInvoice(invoice.tenantCode(), current.id()).orElse(invoice);
+        }
+        jdbc.update("update invoice set total_cents = ?, status = ? where id = ?",
+                invoice.totalCents(), invoice.status(), current.id());
+        replaceLines(current.id(), invoice.lines());
+        return new Invoice(current.id(), invoice.tenantCode(), invoice.period(), invoice.lines(),
+                invoice.totalCents(), invoice.status());
+    }
+
+    private void replaceLines(UUID invoiceId, List<InvoiceLine> lines) {
         jdbc.update("delete from invoice_line where invoice_id = ?", invoiceId);
-        for (InvoiceLine line : invoice.lines()) {
+        for (InvoiceLine line : lines) {
             jdbc.update("insert into invoice_line (invoice_id, metric, quantity, unit_price_cents, amount_cents) "
                             + "values (?, ?, ?, ?, ?)", invoiceId, line.metric(), line.quantity(),
                     line.unitPriceCents(), line.amountCents());
@@ -124,14 +134,28 @@ public class JdbcPlatformStore implements PlatformStore {
     }
 
     @Override
-    public void markPaid(UUID id) {
-        jdbc.update("update invoice set status = 'PAID' where id = ? and status = 'ISSUED'", id);
+    public boolean claim(String tenantCode, UUID id) {
+        return jdbc.update("update invoice set status = 'PROCESSING' where tenant_id = ? and id = ? "
+                + "and status = 'ISSUED'", tenantId(tenantCode), id) == 1;
+    }
+
+    @Override
+    public boolean markPaid(UUID id) {
+        return jdbc.update("update invoice set status = 'PAID' where id = ? and status = 'PROCESSING'", id) == 1;
+    }
+
+    @Override
+    public boolean release(UUID id, String reason) {
+        return jdbc.update("update invoice set status = 'ISSUED' where id = ? and status = 'PROCESSING'", id) == 1;
     }
 
     @Override
     public List<Invoice> invoices(String tenantCode) {
         return jdbc.query("select * from invoice where tenant_id = ? order by period desc",
                 invoice(tenantCode), tenantId(tenantCode));
+    }
+
+    private record InvoiceState(UUID id, String status) {
     }
 
     private RowMapper<Invoice> invoice(String tenantCode) {

@@ -26,6 +26,9 @@ spring:
 dcc:
   security:
     mode: dev
+  payment:
+    # fake keeps the built-in offline gateway; replace with a real provider bean for production.
+    provider: fake
   export:
     dir: ${DCC_EXPORT_DIR:./exports}
     recovery:

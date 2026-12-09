@@ -64,6 +64,9 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -198,9 +201,17 @@ public class UseCaseConfiguration {
         return new GenerateUseCase(entities, dictionaries, materializations, generator, rules, evaluator);
     }
 
+    /**
+     * Payment never holds one transaction across the external charge: claim and settle each get a
+     * short, independently committed transaction (REQUIRES_NEW, so an ambient caller transaction
+     * cannot delay the claim).
+     */
     @Bean
-    public PlatformUseCase platformUseCase(PlatformStore store, PaymentGateway paymentGateway) {
-        return new PlatformUseCase(store, paymentGateway);
+    public PlatformUseCase platformUseCase(PlatformStore store, PaymentGateway paymentGateway,
+                                           PlatformTransactionManager transactions) {
+        TransactionTemplate paymentTransactions = new TransactionTemplate(transactions);
+        paymentTransactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return new PlatformUseCase(store, paymentGateway, paymentTransactions);
     }
 
     @Bean

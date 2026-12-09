@@ -192,6 +192,7 @@ class PersistenceIntegrationTest {
         assertThat(platformStore.findInvoice(tenantA, invoice.id())).contains(invoice);
         assertThat(platformStore.findInvoice(tenantB, invoice.id())).isEmpty();
 
+        platformStore.claim(tenantA, invoice.id());
         platformStore.markPaid(invoice.id());
         assertThat(platformStore.findInvoice(tenantA, invoice.id()).orElseThrow().status()).isEqualTo("PAID");
     }

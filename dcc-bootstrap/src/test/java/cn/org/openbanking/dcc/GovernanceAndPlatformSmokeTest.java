@@ -2,6 +2,8 @@ package cn.org.openbanking.dcc;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import cn.org.openbanking.dcc.app.platform.FakePaymentGateway;
+import cn.org.openbanking.dcc.app.platform.PaymentGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,9 @@ class GovernanceAndPlatformSmokeTest {
 
     @Autowired
     private JsonMapper mapper;
+
+    @Autowired
+    private PaymentGateway paymentGateway;
 
     private MockMvc mvc;
 
@@ -109,6 +114,32 @@ class GovernanceAndPlatformSmokeTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.details.providerRef").isNotEmpty())
                 .andExpect(jsonPath("$.details.message").isNotEmpty());
+    }
+
+    @Test
+    void regeneratingPaidInvoiceKeepsPaidStatus() throws Exception {
+        String code = "tenant.paid.regen." + suffix();
+        createTenant(code, "pro");
+        String id = generateInvoice(code, "2026-09");
+        mvc.perform(post("/api/admin/tenants/{code}/invoices/{id}/pay", code, id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"));
+
+        mvc.perform(post("/api/admin/tenants/{code}/invoices", code).param("period", "2026-09"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.status").value("PAID"))
+                .andExpect(jsonPath("$.totalCents").value(9900));
+
+        mvc.perform(post("/api/admin/tenants/{code}/invoices/{id}/pay", code, id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"));
+    }
+
+    @Test
+    void fakePaymentGatewayIsTheOnlyGatewayBean() {
+        assertThat(paymentGateway).isInstanceOf(FakePaymentGateway.class);
+        assertThat(context.getBeansOfType(PaymentGateway.class)).hasSize(1);
     }
 
     private void createTenant(String code, String planCode) throws Exception {
