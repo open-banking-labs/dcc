@@ -17,7 +17,7 @@
 | 质量规则 CRUD 与求值 | 可用 | 真实 HTTP：规则阻断 DDL 生成 |
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
 | 平台面（租户/套餐/计量/账单） | 可用 | 本地测试；Admin API 待冒烟 |
-| Docker 打包 | 已写 | 在首尔机构建 |
+| Docker 打包 | 可用 | 首尔机镜像构建 + compose 运行 |
 
 真实冒烟记录：概念 → 字典 → 实体 → 物化 → DDL 生成，REST 与 MCP 均通过；
 `usageCount` 与 `impact` 返回正确。
@@ -34,7 +34,8 @@
 ## 怎么跑
 
 ```bash
-./mvnw -q test                      # 全部测试
+./scripts/remote-build.sh ./mvnw -q test   # 在首尔构建机跑测试
+./mvnw -q test                      # 本机也能跑
 ./mvnw -q -DskipTests package       # 构建 jar
 java -jar dcc-bootstrap/target/dcc-bootstrap-2.0.0-SNAPSHOT.jar
 # REST http://localhost:8080/api/v1

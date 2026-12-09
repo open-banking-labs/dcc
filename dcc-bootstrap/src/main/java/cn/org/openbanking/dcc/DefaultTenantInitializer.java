@@ -17,6 +17,7 @@ public class DefaultTenantInitializer {
 
     @Bean
     public ApplicationRunner insertDefaultTenant(JdbcTemplate jdbc) {
-        return args -> jdbc.update(INSERT, DccApplication.DEFAULT_TENANT_ID, "default", "Default tenant", "default");
+        return args -> jdbc.update(INSERT, java.util.UUID.fromString(DccApplication.DEFAULT_TENANT_ID),
+                "default", "Default tenant", "default");
     }
 }

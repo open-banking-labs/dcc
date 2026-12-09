@@ -5,7 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"flag"
+	"strconv"
 	"fmt"
 	"io"
 	"net/http"
@@ -133,17 +133,40 @@ func main() {
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
-	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
-	endpoint := fs.String("endpoint", "http://localhost:8080/mcp", "MCP endpoint")
-	kind := fs.String("kind", "", "kind filter")
-	limit := fs.Int("limit", 10, "result limit")
-	version := fs.String("version", "", "entity version")
-	message := fs.String("message", "", "commit-style message")
-	mode := fs.String("mode", "CREATE", "CREATE or EXTEND")
-	_ = fs.Parse(os.Args[2:])
-	args := fs.Args()
+	endpoint := "http://localhost:8080/mcp"
+	kind := ""
+	limit := 10
+	version := ""
+	message := ""
+	mode := "CREATE"
+	var args []string
+	rest := os.Args[2:]
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
+		case "--endpoint":
+			i++
+			endpoint = rest[i]
+		case "--kind":
+			i++
+			kind = rest[i]
+		case "--limit":
+			i++
+			limit, _ = strconv.Atoi(rest[i])
+		case "--version":
+			i++
+			version = rest[i]
+		case "--message":
+			i++
+			message = rest[i]
+		case "--mode":
+			i++
+			mode = rest[i]
+		default:
+			args = append(args, rest[i])
+		}
+	}
 
-	c := newClient(*endpoint)
+	c := newClient(endpoint)
 	if err := c.initialize(); err != nil {
 		fmt.Fprintln(os.Stderr, "initialize:", err)
 		os.Exit(1)
@@ -155,9 +178,9 @@ func main() {
 	case "search":
 		tool = "search"
 		payload["query"] = strings.Join(args, " ")
-		payload["limit"] = *limit
-		if *kind != "" {
-			payload["kinds"] = []string{*kind}
+		payload["limit"] = limit
+		if kind != "" {
+			payload["kinds"] = []string{kind}
 		}
 	case "describe":
 		tool = "describe"
@@ -167,8 +190,8 @@ func main() {
 		}
 		payload["kind"] = args[0]
 		payload["code"] = args[1]
-		if *version != "" {
-			payload["version"] = *version
+		if version != "" {
+			payload["version"] = version
 		}
 	case "apply":
 		tool = "apply"
@@ -183,8 +206,8 @@ func main() {
 		}
 		payload["kind"] = strings.ToUpper(args[0])
 		payload["payload"] = body
-		payload["mode"] = *mode
-		payload["message"] = *message
+		payload["mode"] = mode
+		payload["message"] = message
 	case "map":
 		tool = "map"
 		if len(args) < 1 {
