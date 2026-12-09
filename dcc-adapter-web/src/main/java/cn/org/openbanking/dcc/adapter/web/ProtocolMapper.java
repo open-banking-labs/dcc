@@ -2,6 +2,7 @@ package cn.org.openbanking.dcc.adapter.web;
 
 import cn.org.openbanking.dcc.app.ApplyMode;
 import cn.org.openbanking.dcc.app.MetadataKind;
+import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
@@ -11,6 +12,7 @@ import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.client.ApplyRequest;
 import cn.org.openbanking.dcc.client.ApplyResponse;
+import cn.org.openbanking.dcc.client.ArtifactResponse;
 import cn.org.openbanking.dcc.client.DescribeResponse;
 import cn.org.openbanking.dcc.client.FieldMappingRequest;
 import cn.org.openbanking.dcc.client.GenerateRequest;
@@ -122,6 +124,13 @@ public final class ProtocolMapper {
         List<ListResponse.Materialization> rows = materializations.stream()
                 .map(item -> new ListResponse.Materialization(item.id(), item.entityCode(), item.entityVersion(),
                         item.applicationCode(), item.targetKind(), item.targetName()))
+                .toList();
+        return new ListResponse<>(rows, rows);
+    }
+
+    public ListResponse<ArtifactResponse> artifacts(List<ArtifactUseCase.View> views) {
+        List<ArtifactResponse> rows = views.stream()
+                .map(item -> new ArtifactResponse(item.code(), item.ref(), item.kind(), item.contentHash()))
                 .toList();
         return new ListResponse<>(rows, rows);
     }

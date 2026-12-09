@@ -3,6 +3,7 @@ package cn.org.openbanking.dcc;
 import cn.org.openbanking.dcc.adapter.mcp.DccTools;
 import cn.org.openbanking.dcc.client.ApplyResponse;
 import cn.org.openbanking.dcc.client.GenerateResponse;
+import cn.org.openbanking.dcc.client.MapResponse;
 import cn.org.openbanking.dcc.client.SearchResponse;
 import cn.org.openbanking.dcc.client.SearchResponse.SearchHit;
 import cn.org.openbanking.dcc.domain.shared.TenantId;
@@ -226,6 +227,39 @@ class AdapterContractTest {
         mvc.perform(get("/api/v1/materializations"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+    }
+
+    @Test
+    void artifactsListReturnsCarriersPersistedByMap() throws Exception {
+        Seed seed = seedEntity();
+        publish(seed.entity());
+        String application = "crm." + suffix();
+        String target = "customer_" + suffix().replace("-", "");
+
+        MvcResult mapped = mvc.perform(post("/api/v1/materializations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("entityCode", seed.entity(), "entityVersion", "1.0.0",
+                                "applicationCode", application, "targetKind", "TABLE", "targetName", target,
+                                "fieldMappings", List.of(
+                                        Map.of("fieldCode", seed.identityField(), "targetField", "id",
+                                                "masking", "PARTIAL", "nullable", false)),
+                                "omittedFields", List.of()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.artifacts[0].contentHash").isNotEmpty())
+                .andReturn();
+        String hash = mapper.readValue(mapped.getResponse().getContentAsString(), MapResponse.class)
+                .artifacts().get(0).contentHash();
+
+        mvc.perform(get("/api/v1/artifacts").param("application", application))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].code").isNotEmpty())
+                .andExpect(jsonPath("$.items[0].ref").value(application + "." + target))
+                .andExpect(jsonPath("$.items[0].kind").value("TABLE"))
+                .andExpect(jsonPath("$.items[0].contentHash").value(hash));
+        mvc.perform(get("/api/v1/artifacts").param("application", "absent." + suffix()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
     }
 
     @Test

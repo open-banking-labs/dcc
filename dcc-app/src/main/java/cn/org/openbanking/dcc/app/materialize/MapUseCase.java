@@ -2,6 +2,7 @@ package cn.org.openbanking.dcc.app.materialize;
 
 import cn.org.openbanking.dcc.app.IdGenerator;
 import cn.org.openbanking.dcc.app.SystemIdGenerator;
+import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
@@ -14,9 +15,11 @@ import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.ContentHash;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
+import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
@@ -44,17 +47,22 @@ public class MapUseCase {
     private final EntityRepository entities;
     private final DictionaryRepository dictionaries;
     private final MaterializationStore store;
+    private final ArtifactStore artifacts;
+    private final TenantProvider tenants;
     private final IdGenerator ids;
 
-    public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store) {
-        this(entities, dictionaries, store, new SystemIdGenerator());
+    public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
+                      ArtifactStore artifacts, TenantProvider tenants) {
+        this(entities, dictionaries, store, artifacts, tenants, new SystemIdGenerator());
     }
 
     public MapUseCase(EntityRepository entities, DictionaryRepository dictionaries, MaterializationStore store,
-                      IdGenerator ids) {
+                      ArtifactStore artifacts, TenantProvider tenants, IdGenerator ids) {
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.store = store;
+        this.artifacts = artifacts;
+        this.tenants = tenants;
         this.ids = ids;
     }
 
@@ -96,9 +104,15 @@ public class MapUseCase {
         Materialization saved = store.save(materialization);
         String canonical = saved.id() + "|" + application.value() + "." + saved.targetName()
                 + "|" + saved.fieldMappings().stream().map(mapping -> mapping.targetField()).sorted().toList();
+        String ref = application.value() + "." + saved.targetName();
+        String contentHash = "sha256:" + ContentHash.sha256(canonical);
+
+        artifacts.deleteByMaterialization(saved.id());
+        artifacts.save(cn.org.openbanking.dcc.domain.artifact.Artifact.create(ids.next(), tenants.current(),
+                saved.id(), saved.targetKind(), ref, contentHash, Instant.now()));
+
         return new Result(saved.id().toString(),
-                List.of(new Artifact(saved.targetKind().name(), application.value() + "." + saved.targetName(),
-                        "sha256:" + ContentHash.sha256(canonical))));
+                List.of(new Artifact(saved.targetKind().name(), ref, contentHash)));
     }
 
     private FieldMapping mapping(MappingCommand command) {

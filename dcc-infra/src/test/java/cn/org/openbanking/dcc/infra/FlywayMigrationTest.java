@@ -32,6 +32,6 @@ class FlywayMigrationTest {
         assertThat(tables).contains(
                 "tenant", "concept", "concept_alias", "dictionary_item", "dictionary_enum_value",
                 "logical_entity", "logical_entity_version", "entity_field_projection",
-                "materialization", "reference", "change_request");
+                "materialization", "artifact", "reference", "change_request");
     }
 }

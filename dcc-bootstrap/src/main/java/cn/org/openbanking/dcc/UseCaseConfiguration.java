@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc;
 
 import cn.org.openbanking.dcc.app.GeneratorPort;
+import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
@@ -17,13 +18,14 @@ import cn.org.openbanking.dcc.app.search.SearchUseCase;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
-import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
+import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.governance.AuditLog;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
 import cn.org.openbanking.dcc.domain.governance.QualityRuleRepository;
 import cn.org.openbanking.dcc.domain.model.ChangeRequestStore;
 import cn.org.openbanking.dcc.domain.platform.PlatformStore;
+import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -66,8 +68,14 @@ public class UseCaseConfiguration {
 
     @Bean
     public MapUseCase mapUseCase(EntityRepository entities, DictionaryRepository dictionaries,
-                                 MaterializationStore materializations) {
-        return new MapUseCase(entities, dictionaries, materializations);
+                                 MaterializationStore materializations, ArtifactStore artifacts,
+                                 TenantProvider tenants) {
+        return new MapUseCase(entities, dictionaries, materializations, artifacts, tenants);
+    }
+
+    @Bean
+    public ArtifactUseCase artifactUseCase(ArtifactStore artifacts) {
+        return new ArtifactUseCase(artifacts);
     }
 
     @Bean

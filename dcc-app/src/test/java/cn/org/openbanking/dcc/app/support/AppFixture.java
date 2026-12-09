@@ -10,6 +10,7 @@ import cn.org.openbanking.dcc.domain.shared.DataType;
 import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
 import cn.org.openbanking.dcc.domain.shared.Sensitivity;
+import cn.org.openbanking.dcc.domain.shared.TenantId;
 
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +23,9 @@ public final class AppFixture {
     public final InMemoryPorts.Entities entities;
     public final InMemoryPorts.ReferenceCounts counts = new InMemoryPorts.ReferenceCounts();
     public final InMemoryPorts.Materializations materializations = new InMemoryPorts.Materializations();
+    public final InMemoryPorts.FixedTenantProvider tenants =
+            new InMemoryPorts.FixedTenantProvider(TenantId.of("11111111-1111-4111-8111-111111111111"));
+    public final InMemoryPorts.Artifacts artifacts = new InMemoryPorts.Artifacts(tenants);
     public final InMemoryPorts.ChangeRequests changeRequests =
             new InMemoryPorts.ChangeRequests(UUID::randomUUID);
     public final InMemoryPorts.QualityRules qualityRules = new InMemoryPorts.QualityRules();

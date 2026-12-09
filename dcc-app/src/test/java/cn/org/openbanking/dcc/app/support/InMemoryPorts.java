@@ -1,6 +1,8 @@
 package cn.org.openbanking.dcc.app.support;
 
 import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.domain.artifact.Artifact;
+import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
 import cn.org.openbanking.dcc.domain.catalog.Concept;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
@@ -27,6 +29,8 @@ import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.LifecycleStatus;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
+import cn.org.openbanking.dcc.domain.shared.TenantId;
+import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -189,6 +193,59 @@ public final class InMemoryPorts {
         }
     }
 
+    public static final class Artifacts implements ArtifactStore {
+
+        private final Map<UUID, Artifact> rows = new LinkedHashMap<>();
+        private final TenantProvider tenants;
+
+        public Artifacts(TenantProvider tenants) {
+            this.tenants = tenants;
+        }
+
+        @Override
+        public Artifact save(Artifact artifact) {
+            rows.put(artifact.id(), artifact);
+            return artifact;
+        }
+
+        @Override
+        public List<Artifact> findByApplication(Code applicationCode) {
+            String prefix = applicationCode.value() + ".";
+            return rows.values().stream()
+                    .filter(row -> row.tenant().equals(tenants.current()))
+                    .filter(row -> row.ref().startsWith(prefix))
+                    .toList();
+        }
+
+        @Override
+        public void deleteByMaterialization(UUID materializationId) {
+            rows.values().removeIf(row -> row.tenant().equals(tenants.current())
+                    && row.materializationId().equals(materializationId));
+        }
+
+        public int size() {
+            return rows.size();
+        }
+
+        public List<Artifact> all() {
+            return List.copyOf(rows.values());
+        }
+    }
+
+    public static final class FixedTenantProvider implements TenantProvider {
+
+        private final TenantId tenant;
+
+        public FixedTenantProvider(TenantId tenant) {
+            this.tenant = tenant;
+        }
+
+        @Override
+        public TenantId current() {
+            return tenant;
+        }
+    }
+
     public static final class ReferenceCounts implements ReferenceCounter {
 
         private final Map<String, Integer> counts = new LinkedHashMap<>();
@@ -240,6 +297,13 @@ public final class InMemoryPorts {
 
         public int size() {
             return rows.size();
+        }
+
+        public void remove(UUID id) {
+            Materialization removed = rows.remove(id);
+            if (removed != null) {
+                targets.remove(targetKey(removed.applicationCode(), removed.targetKind(), removed.targetName()));
+            }
         }
 
         private static String targetKey(Code application, TargetKind kind, String name) {

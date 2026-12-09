@@ -4,14 +4,17 @@ import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.support.AppFixture;
+import cn.org.openbanking.dcc.domain.artifact.Artifact;
 import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
+import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ErrorCode;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -22,7 +25,8 @@ class MapDescribeTest {
 
     @Test
     void s06_mapSavesProjectionAndRejectsDuplicateTarget() {
-        MapUseCase useCase = new MapUseCase(fixture.entities, fixture.dictionaries, fixture.materializations);
+        MapUseCase useCase = new MapUseCase(fixture.entities, fixture.dictionaries, fixture.materializations,
+                fixture.artifacts, fixture.tenants);
         MapUseCase.Command command = mapCommand();
 
         MapUseCase.Result result = useCase.execute(command);
@@ -36,6 +40,41 @@ class MapDescribeTest {
         assertThat(error).isNotNull();
         assertThat(error.errorCode()).isEqualTo(ErrorCode.TARGET_DUPLICATE);
         assertThat(fixture.materializations.size()).isEqualTo(1);
+    }
+
+    @Test
+    void mapPersistsArtifactWithResultHashAndMaterializationLink() {
+        MapUseCase useCase = new MapUseCase(fixture.entities, fixture.dictionaries, fixture.materializations,
+                fixture.artifacts, fixture.tenants);
+
+        MapUseCase.Result result = useCase.execute(mapCommand());
+
+        List<Artifact> rows = fixture.artifacts.findByApplication(new Code("crm"));
+        assertThat(rows).hasSize(1);
+        Artifact row = rows.get(0);
+        assertThat(row.materializationId().toString()).isEqualTo(result.materializationId());
+        assertThat(row.contentHash()).isEqualTo(result.artifacts().get(0).contentHash());
+        assertThat(row.kind()).isEqualTo(TargetKind.TABLE);
+        assertThat(row.ref()).isEqualTo("crm.customer");
+        assertThat(row.tenant()).isEqualTo(fixture.tenants.current());
+        assertThat(row.createdAt()).isNotNull();
+    }
+
+    @Test
+    void repeatedMapOfSameTargetReplacesArtifactInsteadOfAddingRow() {
+        UUID materializationId = UUID.randomUUID();
+        MapUseCase useCase = new MapUseCase(fixture.entities, fixture.dictionaries, fixture.materializations,
+                fixture.artifacts, fixture.tenants, () -> materializationId);
+
+        MapUseCase.Result first = useCase.execute(mapCommand());
+        fixture.materializations.remove(UUID.fromString(first.materializationId()));
+        MapUseCase.Result second = useCase.execute(mapCommand());
+
+        assertThat(second.materializationId()).isEqualTo(first.materializationId());
+        assertThat(fixture.artifacts.size()).isEqualTo(1);
+        assertThat(fixture.artifacts.findByApplication(new Code("crm")))
+                .extracting(Artifact::contentHash)
+                .containsExactly(second.artifacts().get(0).contentHash());
     }
 
     @Test
