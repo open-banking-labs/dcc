@@ -95,9 +95,9 @@ export default function SearchPage() {
         </form>
       </Panel>
 
-      <Panel title={`结果${state.data ? ` · ${state.data.results.length}` : ''}`} subtitle={`q=${submitted || '（空）'}`}>
+      <Panel title={`结果${state.data ? ` · ${state.data.results.length}` : ''}`} subtitle={`query=${submitted || '（空）'}`}>
         {submitted === '' ? (
-          <p className="py-4 text-xs text-amber-700">请输入关键词后搜索；后端要求 q 非空。</p>
+          <p className="py-4 text-xs text-amber-700">请输入关键词后搜索。</p>
         ) : state.loading ? (
           <Loading />
         ) : state.error ? (

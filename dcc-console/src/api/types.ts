@@ -16,6 +16,39 @@ export interface SearchResponse {
   results: SearchHit[]
 }
 
+/** GET /api/v1/{concepts,dictionaries,entities,materializations} 的共用载体。 */
+export interface ListResponse<T> {
+  items: T[]
+  results: T[]
+}
+
+export interface ListEntry {
+  kind: Kind
+  code: string
+  name: string
+  status: string
+  version: string | null
+  summary: string | null
+  usageCount: number
+}
+
+export interface VersionEntry {
+  code: string
+  version: string
+  name: string
+  status: string
+  description: string | null
+}
+
+export interface MaterializationEntry {
+  id: string
+  entityCode: string
+  entityVersion: string
+  applicationCode: string
+  targetKind: string
+  targetName: string
+}
+
 export interface EnumValue {
   code: string
   label: string
@@ -196,4 +229,64 @@ export interface ErrorResponse {
   message: string
   details: Record<string, unknown> | null
   traceId: string | null
+}
+
+/** Governance wire types (dcc-client records). */
+export interface QualityRuleRequest {
+  code?: string
+  scope: string
+  target: string
+  type: string
+  severity: string
+  params: Record<string, unknown>
+}
+
+export interface QualityRuleResponse {
+  id: string
+  code: string
+  scope: string
+  target: string
+  type: string
+  severity: string
+  expression: string
+}
+
+export interface ChangeRequestResponse {
+  id: string
+  target: string
+  targetType: string
+  changeKind: string
+  status: string
+  diffSummary: string | null
+  requestedBy: string | null
+  decidedBy: string | null
+}
+
+export interface DecisionRequest {
+  actor: string
+  note: string
+}
+
+/** Platform wire types (/api/admin). */
+export interface TenantRow {
+  code: string
+  name: string
+  status: string
+  planCode: string
+}
+
+export interface InvoiceLine {
+  metric: string
+  quantity: number
+  unitPriceCents: number
+  amountCents: number
+}
+
+export interface Invoice {
+  id: string
+  tenantCode: string
+  period: string
+  lines: InvoiceLine[]
+  totalCents: number
+  status: string
 }

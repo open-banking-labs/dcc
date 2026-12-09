@@ -3,24 +3,27 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 
 const NAV_GROUPS = [
   {
-    title: '检索',
-    items: [{ to: '/search', label: '搜索', icon: '⌕' }],
-  },
-  {
-    title: '定义',
+    title: '元数据',
     items: [
+      { to: '/search', label: '搜索', icon: '⌕' },
       { to: '/concepts', label: '概念', icon: '◇' },
       { to: '/dictionaries', label: '字典', icon: '≡' },
       { to: '/entities', label: '实体', icon: '▣' },
       { to: '/materializations', label: '物化', icon: '⇥' },
-    ],
-  },
-  {
-    title: '交付',
-    items: [
       { to: '/generate', label: '生成', icon: '⌘' },
       { to: '/impact', label: '影响分析', icon: '◎' },
     ],
+  },
+  {
+    title: '治理',
+    items: [
+      { to: '/quality-rules', label: '质量规则', icon: '✓' },
+      { to: '/change-requests', label: '变更请求', icon: '⚖' },
+    ],
+  },
+  {
+    title: '平台',
+    items: [{ to: '/admin', label: '运营台', icon: '⚙' }],
   },
 ]
 
@@ -32,6 +35,9 @@ const ROUTE_LABELS: Record<string, string> = {
   materializations: '物化',
   generate: '生成',
   impact: '影响分析',
+  'quality-rules': '质量规则',
+  'change-requests': '变更请求',
+  admin: '运营台',
 }
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -81,7 +87,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="border-t border-slate-800 px-4 py-3 font-mono text-[10px] leading-5 text-slate-500">
-          <div>API /api/v1</div>
+          <div>API /api/v1 · /api/admin</div>
           <div>REST · MCP 同源</div>
         </div>
       </aside>

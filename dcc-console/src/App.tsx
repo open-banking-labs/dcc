@@ -10,6 +10,9 @@ import EntityDetailPage from './pages/entities/EntityDetailPage'
 import MaterializationsPage from './pages/materializations/MaterializationsPage'
 import GeneratePage from './pages/generate/GeneratePage'
 import ImpactPage from './pages/impact/ImpactPage'
+import QualityRulesPage from './pages/governance/QualityRulesPage'
+import ChangeRequestsPage from './pages/governance/ChangeRequestsPage'
+import AdminPage from './pages/admin/AdminPage'
 
 export default function App() {
   return (
@@ -26,6 +29,9 @@ export default function App() {
         <Route path="/materializations" element={<MaterializationsPage />} />
         <Route path="/generate" element={<GeneratePage />} />
         <Route path="/impact" element={<ImpactPage />} />
+        <Route path="/quality-rules" element={<QualityRulesPage />} />
+        <Route path="/change-requests" element={<ChangeRequestsPage />} />
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/search" replace />} />
       </Routes>
     </Layout>

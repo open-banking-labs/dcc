@@ -1,18 +1,27 @@
-import { request, toQuery } from './client'
+import { adminRequest, request, toQuery } from './client'
 import type {
   ApplyResponse,
+  ChangeRequestResponse,
   ConceptRequest,
+  DecisionRequest,
   DescribeResponse,
   DictionaryRequest,
   EntityRequest,
   GenerateRequest,
   GenerateResponse,
   ImpactResponse,
+  Invoice,
   Kind,
+  ListEntry,
+  ListResponse,
   MapRequest,
   MapResponse,
-  SearchHit,
+  MaterializationEntry,
+  QualityRuleRequest,
+  QualityRuleResponse,
   SearchResponse,
+  TenantRow,
+  VersionEntry,
 } from './types'
 
 const COLLECTION: Record<Kind, string> = {
@@ -25,7 +34,27 @@ const writeQuery = (message: string) => toQuery({ mode: 'CREATE', message })
 
 export const api = {
   search(query: string, kinds: readonly Kind[], limit = 20): Promise<SearchResponse> {
-    return request<SearchResponse>(`/search${toQuery({ q: query, kinds, limit })}`)
+    return request<SearchResponse>(`/search${toQuery({ query, kinds, limit })}`)
+  },
+
+  listConcepts(query = '', limit = 50): Promise<ListResponse<ListEntry>> {
+    return request<ListResponse<ListEntry>>(`/concepts${toQuery({ query, limit })}`)
+  },
+
+  listDictionaries(query = '', limit = 50): Promise<ListResponse<ListEntry>> {
+    return request<ListResponse<ListEntry>>(`/dictionaries${toQuery({ query, limit })}`)
+  },
+
+  listEntities(query = '', limit = 50): Promise<ListResponse<ListEntry>> {
+    return request<ListResponse<ListEntry>>(`/entities${toQuery({ query, limit })}`)
+  },
+
+  listEntityVersions(code: string): Promise<ListResponse<VersionEntry>> {
+    return request<ListResponse<VersionEntry>>(`/entities/${encodeURIComponent(code)}/versions`)
+  },
+
+  listMaterializations(application = ''): Promise<ListResponse<MaterializationEntry>> {
+    return request<ListResponse<MaterializationEntry>>(`/materializations${toQuery({ application })}`)
   },
 
   describe(kind: Kind, code: string, version?: string): Promise<DescribeResponse> {
@@ -72,21 +101,58 @@ export const api = {
   impact(kind: Kind, code: string, change: string): Promise<ImpactResponse> {
     return request<ImpactResponse>(`/impact${toQuery({ kind, code, change })}`)
   },
-}
 
-/**
- * 后端只有检索接口，没有列表接口。用单字符宽泛检索汇总同一 kind 的定义，
- * 再按 code 去重，让列表页能展示全部已录入对象。
- */
-const BROAD_QUERIES = 'abcdefghijklmnopqrstuvwxyz0123456789._-'.split('')
+  listQualityRules(): Promise<QualityRuleResponse[]> {
+    return request<QualityRuleResponse[]>('/quality-rules')
+  },
 
-export async function listByKind(kind: Kind): Promise<SearchHit[]> {
-  const batches = await Promise.all(
-    BROAD_QUERIES.map((query) => api.search(query, [kind], 100)),
-  )
-  const unique = new Map<string, SearchHit>()
-  for (const batch of batches) {
-    for (const hit of batch.results) unique.set(hit.code, hit)
-  }
-  return [...unique.values()].sort((a, b) => a.code.localeCompare(b.code))
+  createQualityRule(payload: QualityRuleRequest): Promise<QualityRuleResponse> {
+    return request<QualityRuleResponse>('/quality-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  deleteQualityRule(id: string): Promise<void> {
+    return request<void>(`/quality-rules/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+
+  listChangeRequests(status = ''): Promise<ChangeRequestResponse[]> {
+    return request<ChangeRequestResponse[]>(`/change-requests${toQuery({ status })}`)
+  },
+
+  decideChangeRequest(id: string, action: 'approve' | 'reject', payload: DecisionRequest): Promise<ChangeRequestResponse> {
+    return request<ChangeRequestResponse>(`/change-requests/${encodeURIComponent(id)}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  listTenants(): Promise<TenantRow[]> {
+    return adminRequest<TenantRow[]>('/tenants')
+  },
+
+  createTenant(payload: { code: string; name: string; planCode: string }): Promise<TenantRow> {
+    return adminRequest<TenantRow>('/tenants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  tenantUsage(code: string, period = ''): Promise<Record<string, number>> {
+    return adminRequest<Record<string, number>>(
+      `/tenants/${encodeURIComponent(code)}/usage${toQuery({ period })}`,
+    )
+  },
+
+  generateInvoice(code: string, period = ''): Promise<Invoice> {
+    return adminRequest<Invoice>(
+      `/tenants/${encodeURIComponent(code)}/invoices${toQuery({ period })}`,
+      { method: 'POST' },
+    )
+  },
+
+  listInvoices(code: string): Promise<Invoice[]> {
+    return adminRequest<Invoice[]>(`/tenants/${encodeURIComponent(code)}/invoices`)
+  },
 }

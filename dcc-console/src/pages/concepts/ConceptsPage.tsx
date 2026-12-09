@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { api, listByKind } from '../../api/endpoints'
-import type { ApplyResponse, SearchHit } from '../../api/types'
+import { api } from '../../api/endpoints'
+import type { ApplyResponse, ListEntry } from '../../api/types'
 import { ApiErrorView } from '../../components/ApiError'
 import { AsyncView } from '../../components/AsyncView'
-import { Hint, Badge, Button, Column, DataTable, Field, PageHeader, Panel, SelectInput, StatusBadge, TextArea, TextInput } from '../../components/ui'
+import { Badge, Button, Column, DataTable, Field, PageHeader, Panel, SelectInput, StatusBadge, TextArea, TextInput } from '../../components/ui'
 import { useAsyncData } from '../../hooks/useAsyncData'
 
 const EMPTY_FORM = {
@@ -21,11 +21,25 @@ const EMPTY_FORM = {
 const SENSITIVITIES = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL']
 
 export default function ConceptsPage() {
-  const list = useAsyncData(() => listByKind('CONCEPT'), [])
+  const [query, setQuery] = useState('')
+  const [submitted, setSubmitted] = useState('')
+  const list = useAsyncData(() => api.listConcepts(submitted, 50), [submitted])
   const [form, setForm] = useState(EMPTY_FORM)
   const [result, setResult] = useState<ApplyResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  const applyQuery = (event: FormEvent) => {
+    event.preventDefault()
+    setSubmitted(query.trim())
+    list.reload()
+  }
+
+  const clearQuery = () => {
+    setQuery('')
+    setSubmitted('')
+    list.reload()
+  }
 
   const update = (key: keyof typeof EMPTY_FORM, value: string) => setForm((current) => ({ ...current, [key]: value }))
 
@@ -52,34 +66,40 @@ export default function ConceptsPage() {
       .finally(() => setSubmitting(false))
   }
 
-  const columns: Column<SearchHit>[] = [
+  const columns: Column<ListEntry>[] = [
     {
       header: '编码',
-      cell: (hit) => (
-        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`/concepts/${encodeURIComponent(hit.code)}`}>
-          {hit.code}
+      cell: (entry) => (
+        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`/concepts/${encodeURIComponent(entry.code)}`}>
+          {entry.code}
         </Link>
       ),
     },
-    { header: '名称', cell: (hit) => hit.name },
-    { header: '定义', cell: (hit) => <span className="text-xs text-slate-500">{hit.summary || '—'}</span> },
-    { header: '状态', cell: (hit) => <StatusBadge value={hit.status} /> },
-    { header: '引用', cell: (hit) => <span className="font-mono text-xs">{hit.usageCount}</span> },
+    { header: '名称', cell: (entry) => entry.name },
+    { header: '定义', cell: (entry) => <span className="text-xs text-slate-500">{entry.summary || '—'}</span> },
+    { header: '状态', cell: (entry) => <StatusBadge value={entry.status} /> },
+    { header: '引用', cell: (entry) => <span className="font-mono text-xs">{entry.usageCount}</span> },
   ]
 
   return (
     <>
-      <PageHeader title="概念" description="L1 · 业务语义的权威定义。列表来自后端检索接口汇总。" />
+      <PageHeader title="概念" description="L1 · 业务语义的权威定义。列表直接读取后端列表接口。" />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Panel
           title="概念列表"
-          subtitle="POST /api/v1/concepts 创建后自动刷新"
+          subtitle="GET /api/v1/concepts?query=&limit="
           actions={<Button onClick={list.reload}>刷新</Button>}
         >
-          <Hint>后端暂无概念列表接口，此处按单字符检索汇总全部概念。</Hint>
+          <form onSubmit={applyQuery} className="mb-3 flex flex-wrap items-end gap-2">
+            <Field label="查询（编码或名称）" className="min-w-48 flex-1">
+              <TextInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="留空显示全部" />
+            </Field>
+            <Button type="submit" variant="primary">查询</Button>
+            <Button onClick={clearQuery}>全部</Button>
+          </form>
           <AsyncView state={list} emptyTitle="还没有概念" emptyDescription="使用右侧表单创建第一个概念。">
-            {(data) => <DataTable columns={columns} rows={data} rowKey={(hit) => hit.code} />}
+            {(data) => <DataTable columns={columns} rows={data.results} rowKey={(entry) => entry.code} />}
           </AsyncView>
         </Panel>
 

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { api, listByKind } from '../../api/endpoints'
-import type { ApplyResponse, FieldRequest, SearchHit } from '../../api/types'
+import { api } from '../../api/endpoints'
+import type { ApplyResponse, FieldRequest, ListEntry } from '../../api/types'
 import { ApiErrorView } from '../../components/ApiError'
 import { AsyncView } from '../../components/AsyncView'
-import { Hint, Badge, Button, Column, DataTable, Field, PageHeader, Panel, SelectInput, StatusBadge, TextArea, TextInput } from '../../components/ui'
+import { Badge, Button, Column, DataTable, Field, PageHeader, Panel, SelectInput, StatusBadge, TextArea, TextInput } from '../../components/ui'
 import { useAsyncData } from '../../hooks/useAsyncData'
 
 const DATA_TYPES = ['STRING', 'INTEGER', 'LONG', 'DECIMAL', 'BOOLEAN', 'DATE', 'DATETIME', 'ENUM', 'UUID', 'JSON']
@@ -41,11 +41,25 @@ function optionalNumber(value: string): number | null {
 }
 
 export default function EntitiesPage() {
-  const list = useAsyncData(() => listByKind('ENTITY'), [])
+  const [query, setQuery] = useState('')
+  const [submitted, setSubmitted] = useState('')
+  const list = useAsyncData(() => api.listEntities(submitted, 50), [submitted])
   const [form, setForm] = useState(EMPTY_FORM)
   const [result, setResult] = useState<ApplyResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  const applyQuery = (event: FormEvent) => {
+    event.preventDefault()
+    setSubmitted(query.trim())
+    list.reload()
+  }
+
+  const clearQuery = () => {
+    setQuery('')
+    setSubmitted('')
+    list.reload()
+  }
 
   const update = <K extends keyof typeof EMPTY_FORM>(key: K, value: (typeof EMPTY_FORM)[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -91,19 +105,20 @@ export default function EntitiesPage() {
       .finally(() => setSubmitting(false))
   }
 
-  const columns: Column<SearchHit>[] = [
+  const columns: Column<ListEntry>[] = [
     {
       header: '编码',
-      cell: (hit) => (
-        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`/entities/${encodeURIComponent(hit.code)}`}>
-          {hit.code}
+      cell: (entry) => (
+        <Link className="font-mono text-xs text-blue-600 hover:underline" to={`/entities/${encodeURIComponent(entry.code)}`}>
+          {entry.code}
         </Link>
       ),
     },
-    { header: '名称', cell: (hit) => hit.name },
-    { header: '描述', cell: (hit) => <span className="text-xs text-slate-500">{hit.summary || '—'}</span> },
-    { header: '状态', cell: (hit) => <StatusBadge value={hit.status} /> },
-    { header: '物化数', cell: (hit) => <span className="font-mono text-xs">{hit.usageCount}</span> },
+    { header: '名称', cell: (entry) => entry.name },
+    { header: '当前版本', cell: (entry) => <span className="font-mono text-xs">{entry.version ?? '—'}</span> },
+    { header: '描述', cell: (entry) => <span className="text-xs text-slate-500">{entry.summary || '—'}</span> },
+    { header: '状态', cell: (entry) => <StatusBadge value={entry.status} /> },
+    { header: '物化数', cell: (entry) => <span className="font-mono text-xs">{entry.usageCount}</span> },
   ]
 
   return (
@@ -111,10 +126,16 @@ export default function EntitiesPage() {
       <PageHeader title="实体" description="L2 · 逻辑实体与版本。字段可引用字典项，也可使用内联类型。" />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_520px]">
-        <Panel title="实体列表" subtitle="POST /api/v1/entities 创建后自动刷新" actions={<Button onClick={list.reload}>刷新</Button>}>
-          <Hint>后端暂无实体列表接口，此处按单字符检索汇总全部实体。</Hint>
+        <Panel title="实体列表" subtitle="GET /api/v1/entities?query=&limit=" actions={<Button onClick={list.reload}>刷新</Button>}>
+          <form onSubmit={applyQuery} className="mb-3 flex flex-wrap items-end gap-2">
+            <Field label="查询（编码或名称）" className="min-w-48 flex-1">
+              <TextInput value={query} onChange={(event) => setQuery(event.target.value)} placeholder="留空显示全部" />
+            </Field>
+            <Button type="submit" variant="primary">查询</Button>
+            <Button onClick={clearQuery}>全部</Button>
+          </form>
           <AsyncView state={list} emptyTitle="还没有实体" emptyDescription="使用右侧表单创建第一个实体。">
-            {(data) => <DataTable columns={columns} rows={data} rowKey={(hit) => hit.code} />}
+            {(data) => <DataTable columns={columns} rows={data.results} rowKey={(entry) => entry.code} />}
           </AsyncView>
         </Panel>
 

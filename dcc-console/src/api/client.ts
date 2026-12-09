@@ -96,10 +96,13 @@ export function toQuery(params: Record<string, QueryValue>): string {
   return encoded ? `?${encoded}` : ''
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+const API_ROOT = '/api/v1'
+const ADMIN_ROOT = '/api/admin'
+
+export async function request<T>(path: string, init: RequestInit = {}, root: string = API_ROOT): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`/api/v1${path}`, {
+    response = await fetch(`${root}${path}`, {
       ...init,
       headers: {
         'Content-Type': 'application/json',
@@ -124,4 +127,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (!response.ok) throw ApiError.from(response.status, body, rawText)
   return body as T
+}
+
+/** 运营台走 /api/admin，其余接口走 /api/v1；错误解析与 v1 共用。 */
+export function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return request<T>(path, init, ADMIN_ROOT)
 }

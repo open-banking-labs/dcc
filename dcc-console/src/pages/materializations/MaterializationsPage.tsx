@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, listByKind } from '../../api/endpoints'
-import { listMaterializations, rememberMaterialization } from '../../api/materializations'
-import type { FieldView, FieldMappingRequest, MapRequest, MapResponse } from '../../api/types'
+import { api } from '../../api/endpoints'
+import type { FieldView, FieldMappingRequest, MapRequest, MapResponse, MaterializationEntry } from '../../api/types'
 import { ApiErrorView } from '../../components/ApiError'
 import { AsyncView } from '../../components/AsyncView'
-import { EmptyState } from '../../components/Loading'
 import { Badge, Button, Column, DataTable, Field, Hint, PageHeader, Panel, SelectInput, TextInput } from '../../components/ui'
 import { useAsyncData } from '../../hooks/useAsyncData'
 
@@ -42,13 +40,27 @@ function optionalNumber(value: string): number | null {
 }
 
 export default function MaterializationsPage() {
-  const entities = useAsyncData(() => listByKind('ENTITY'), [])
+  const [applicationInput, setApplicationInput] = useState('')
+  const [application, setApplication] = useState('')
+  const entities = useAsyncData(() => api.listEntities('', 50), [])
+  const materializations = useAsyncData(() => api.listMaterializations(application), [application])
   const [form, setForm] = useState(EMPTY_FORM)
   const [fieldOptions, setFieldOptions] = useState<FieldView[]>([])
   const [result, setResult] = useState<MapResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [, setRevision] = useState(0)
+
+  const applyFilter = (event: FormEvent) => {
+    event.preventDefault()
+    setApplication(applicationInput.trim())
+    materializations.reload()
+  }
+
+  const clearFilter = () => {
+    setApplicationInput('')
+    setApplication('')
+    materializations.reload()
+  }
 
   const update = <K extends keyof typeof EMPTY_FORM>(key: K, value: (typeof EMPTY_FORM)[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -89,9 +101,8 @@ export default function MaterializationsPage() {
     }
     api.materialize(payload)
       .then((response) => {
-        rememberMaterialization(payload, response)
         setResult(response)
-        setRevision((value) => value + 1)
+        materializations.reload()
       })
       .catch(setError)
       .finally(() => setSubmitting(false))
@@ -103,12 +114,12 @@ export default function MaterializationsPage() {
     { header: '内容哈希', cell: (item) => <span className="font-mono text-[11px] text-slate-500">{item.contentHash}</span> },
   ]
 
-  const sessionColumns: Column<(ReturnType<typeof listMaterializations>)[number]>[] = [
-    { header: '时间', cell: (row) => <span className="font-mono text-[11px]">{new Date(row.createdAt).toLocaleString('zh-CN')}</span> },
-    { header: '实体版本', cell: (row) => <span className="font-mono">{row.request.entityCode}@{row.request.entityVersion}</span> },
-    { header: '目标', cell: (row) => <span className="font-mono">{row.request.applicationCode}.{row.request.targetName}</span> },
-    { header: '载体', cell: (row) => row.response.artifacts.map((item) => <Badge key={item.ref} tone="blue" className="mr-1">{item.kind} {item.ref}</Badge>) },
-    { header: 'materializationId', cell: (row) => <span className="font-mono text-[10px] text-slate-500">{row.response.materializationId}</span> },
+  const columns: Column<MaterializationEntry>[] = [
+    { header: 'ID', cell: (row) => <span className="font-mono text-[10px] text-slate-500">{row.id}</span> },
+    { header: '实体版本', cell: (row) => <span className="font-mono">{row.entityCode}@{row.entityVersion}</span> },
+    { header: '应用', cell: (row) => <span className="font-mono">{row.applicationCode}</span> },
+    { header: '载体类型', cell: (row) => <Badge tone="blue">{row.targetKind}</Badge> },
+    { header: '目标名', cell: (row) => <span className="font-mono">{row.targetName}</span> },
   ]
 
   return (
@@ -116,12 +127,22 @@ export default function MaterializationsPage() {
       <PageHeader title="物化" description="L3 · 把已定稿的实体版本投影到表、接口或消息；载体只能由映射生成。" />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_520px]">
-        <Panel title="本次会话的物化" subtitle="后端未提供列表接口，此处展示当前浏览器会话内创建的记录">
-          {listMaterializations().length === 0 ? (
-            <EmptyState title="本次会话还没有物化记录" description="填写右侧映射并提交后，结果会显示在这里。" />
-          ) : (
-            <DataTable columns={sessionColumns} rows={listMaterializations()} rowKey={(row) => row.response.materializationId} />
-          )}
+        <Panel title="物化列表" subtitle="GET /api/v1/materializations?application=" actions={<Button onClick={materializations.reload}>刷新</Button>}>
+          <form onSubmit={applyFilter} className="mb-3 flex flex-wrap items-end gap-2">
+            <Field label="应用编码" className="min-w-48 flex-1">
+              <TextInput value={applicationInput} onChange={(event) => setApplicationInput(event.target.value)} placeholder="留空显示全部" className="font-mono" />
+            </Field>
+            <Button type="submit" variant="primary">过滤</Button>
+            <Button onClick={clearFilter}>全部</Button>
+          </form>
+          <AsyncView
+            state={materializations}
+            emptyTitle="暂无物化记录"
+            emptyDescription="填写右侧映射并提交后，后端列表会自动刷新。"
+            isEmpty={(data) => data.results.length === 0}
+          >
+            {(data) => <DataTable columns={columns} rows={data.results} rowKey={(row) => row.id} />}
+          </AsyncView>
         </Panel>
 
         <Panel title="新建物化映射" subtitle="POST /api/v1/materializations">
@@ -154,9 +175,9 @@ export default function MaterializationsPage() {
                   <Button onClick={() => update('mappings', [...form.mappings, { ...EMPTY_ROW }])}>+ 添加</Button>
                 </div>
               </div>
-              <AsyncView state={entities} emptyTitle="暂无实体可映射" isEmpty={(data) => data.length === 0}>
+              <AsyncView state={entities} emptyTitle="暂无实体可映射" isEmpty={(data) => data.results.length === 0}>
                 {(data) => (
-                  <p className="text-[10px] leading-4 text-slate-400">已有实体：{data.map((item) => item.code).join('、')}</p>
+                  <p className="text-[10px] leading-4 text-slate-400">已有实体：{data.results.map((item) => item.code).join('、')}</p>
                 )}
               </AsyncView>
               {form.mappings.length === 0 ? (
