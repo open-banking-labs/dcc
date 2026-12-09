@@ -10,6 +10,7 @@ import cn.org.openbanking.dcc.app.governance.QualityRuleUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
+import cn.org.openbanking.dcc.app.platform.PlatformUseCase;
 import cn.org.openbanking.dcc.app.publish.PublishUseCase;
 import cn.org.openbanking.dcc.app.search.SearchUseCase;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
@@ -21,6 +22,7 @@ import cn.org.openbanking.dcc.domain.governance.AuditLog;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
 import cn.org.openbanking.dcc.domain.governance.QualityRuleRepository;
 import cn.org.openbanking.dcc.domain.model.ChangeRequestStore;
+import cn.org.openbanking.dcc.domain.platform.PlatformStore;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -71,6 +73,11 @@ public class UseCaseConfiguration {
                                            MaterializationStore materializations, GeneratorPort generator,
                                            QualityRuleRepository rules) {
         return new GenerateUseCase(entities, dictionaries, materializations, generator, rules);
+    }
+
+    @Bean
+    public PlatformUseCase platformUseCase(PlatformStore store) {
+        return new PlatformUseCase(store);
     }
 
     @Bean
