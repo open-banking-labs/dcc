@@ -4,6 +4,7 @@ import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,7 +30,7 @@ public final class QualityRule {
         this.target = Objects.requireNonNull(target, "target");
         this.type = Objects.requireNonNull(type, "type");
         this.severity = Objects.requireNonNull(severity, "severity");
-        this.params = Map.copyOf(new TreeMap<>(params));
+        this.params = Collections.unmodifiableMap(new TreeMap<>(params));
     }
 
     public static QualityRule create(UUID id, RuleScope scope, Code target, RuleType type, RuleSeverity severity,

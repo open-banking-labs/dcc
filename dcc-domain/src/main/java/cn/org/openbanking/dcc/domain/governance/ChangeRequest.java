@@ -4,6 +4,8 @@ import cn.org.openbanking.dcc.domain.shared.Code;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,7 +33,7 @@ public final class ChangeRequest {
         this.target = Objects.requireNonNull(target, "target");
         this.targetType = Objects.requireNonNull(targetType, "targetType");
         this.changeKind = Objects.requireNonNull(changeKind, "changeKind");
-        this.diff = Map.copyOf(diff);
+        this.diff = Collections.unmodifiableMap(new LinkedHashMap<>(diff));
         this.status = Objects.requireNonNull(status, "status");
         this.requestedBy = requestedBy;
         this.requestedAt = requestedAt;
@@ -44,6 +46,13 @@ public final class ChangeRequest {
                                        Map<String, Object> diff, String requestedBy, Instant requestedAt) {
         return new ChangeRequest(id, target, targetType, changeKind, diff, ChangeRequestStatus.PENDING,
                 requestedBy, requestedAt, null, null, null);
+    }
+
+    public static ChangeRequest restore(UUID id, Code target, String targetType, String changeKind,
+                                        Map<String, Object> diff, ChangeRequestStatus status, String requestedBy,
+                                        Instant requestedAt, String decidedBy, Instant decidedAt, String note) {
+        return new ChangeRequest(id, target, targetType, changeKind, diff, status, requestedBy, requestedAt,
+                decidedBy, decidedAt, note);
     }
 
     public ChangeRequest approve(DecisionPayload decision) {

@@ -24,6 +24,9 @@ public final class AppFixture {
     public final InMemoryPorts.Materializations materializations = new InMemoryPorts.Materializations();
     public final InMemoryPorts.ChangeRequests changeRequests =
             new InMemoryPorts.ChangeRequests(UUID::randomUUID);
+    public final InMemoryPorts.QualityRules qualityRules = new InMemoryPorts.QualityRules();
+    public final InMemoryPorts.ChangeRequestReviews reviews = new InMemoryPorts.ChangeRequestReviews();
+    public final InMemoryPorts.Audits audits = new InMemoryPorts.Audits();
 
     public final Code conceptCode = new Code("customer");
     public final Code idDictionary = new Code("basic.uuid");

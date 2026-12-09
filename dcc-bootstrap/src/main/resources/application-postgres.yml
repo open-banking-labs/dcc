@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    url: ${DCC_DB_URL:jdbc:postgresql://localhost:5432/dcc}
+    username: ${DCC_DB_USER:dcc}
+    password: ${DCC_DB_PASSWORD:dcc}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

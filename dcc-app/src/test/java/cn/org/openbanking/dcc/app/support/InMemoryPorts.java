@@ -8,6 +8,13 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.Reference;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceKind;
+import cn.org.openbanking.dcc.domain.governance.AuditEntry;
+import cn.org.openbanking.dcc.domain.governance.AuditStore;
+import cn.org.openbanking.dcc.domain.governance.ChangeRequest;
+import cn.org.openbanking.dcc.domain.governance.ChangeRequestReviewStore;
+import cn.org.openbanking.dcc.domain.governance.ChangeRequestStatus;
+import cn.org.openbanking.dcc.domain.governance.QualityRule;
+import cn.org.openbanking.dcc.domain.governance.QualityRuleStore;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
@@ -258,6 +265,72 @@ public final class InMemoryPorts {
 
         public List<ChangeRequestProposal> proposals() {
             return new ArrayList<>(rows.values());
+        }
+    }
+
+    public static final class QualityRules implements QualityRuleStore {
+
+        private final Map<String, QualityRule> rows = new LinkedHashMap<>();
+
+        @Override
+        public QualityRule save(QualityRule rule) {
+            rows.put(rule.code().value(), rule);
+            return rule;
+        }
+
+        @Override
+        public Optional<QualityRule> findByCode(Code code) {
+            return Optional.ofNullable(rows.get(code.value()));
+        }
+
+        @Override
+        public List<QualityRule> findAll() {
+            return List.copyOf(rows.values());
+        }
+
+        @Override
+        public boolean deleteByCode(Code code) {
+            return rows.remove(code.value()) != null;
+        }
+    }
+
+    public static final class ChangeRequestReviews implements ChangeRequestReviewStore {
+
+        private final Map<UUID, ChangeRequest> rows = new LinkedHashMap<>();
+
+        public void put(ChangeRequest request) {
+            rows.put(request.id(), request);
+        }
+
+        @Override
+        public Optional<ChangeRequest> find(UUID id) {
+            return Optional.ofNullable(rows.get(id));
+        }
+
+        @Override
+        public List<ChangeRequest> findAll(ChangeRequestStatus status) {
+            return rows.values().stream()
+                    .filter(request -> status == null || request.status() == status)
+                    .toList();
+        }
+
+        @Override
+        public void save(ChangeRequest request) {
+            rows.put(request.id(), request);
+        }
+    }
+
+    public static final class Audits implements AuditStore {
+
+        private final List<AuditEntry> entries = new ArrayList<>();
+
+        @Override
+        public void append(AuditEntry entry) {
+            entries.add(entry);
+        }
+
+        public List<AuditEntry> entries() {
+            return List.copyOf(entries);
         }
     }
 
