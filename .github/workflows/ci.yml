@@ -31,6 +31,38 @@ jobs:
           path: dcc-bootstrap/target/dcc-bootstrap-2.0.0-SNAPSHOT.jar
           if-no-files-found: error
 
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: dcc_test
+          POSTGRES_USER: dcc
+          POSTGRES_PASSWORD: dcc
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dcc -d dcc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DCC_TEST_PG_URL: jdbc:postgresql://localhost:5432/dcc_test
+      DCC_TEST_PG_USER: dcc
+      DCC_TEST_PG_PASSWORD: dcc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: PostgreSQL smoke tests
+        # -DfailIfNoTests covers modules without any tests; -Dsurefire.failIfNoSpecifiedTests
+        # covers modules where *Postgres* matches nothing (Surefire 3.x treats them separately).
+        run: ./mvnw -q -pl dcc-bootstrap -am test -Dtest='*Postgres*' -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
+
   console:
     runs-on: ubuntu-latest
     steps:
