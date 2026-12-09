@@ -6,6 +6,11 @@
 #
 # The application runs on the host and connects to these containers on
 # localhost:5432 / localhost:6379. Credentials here are DEV-ONLY.
+#
+# 鉴权：应用默认 dev 模式（permitAll + 固定默认租户）。切 JWT 模式时在应用侧设置
+#   DCC_SECURITY_MODE=jwt
+#   DCC_SECURITY_JWT_SECRET=<至少 32 字节>
+#   DCC_SECURITY_JWT_TENANT_CLAIM=tenant_id   # 可选
 services:
   postgres:
     image: postgres:${POSTGRES_VERSION:-18-alpine}

@@ -23,5 +23,9 @@ spring:
         capabilities:
           tool: true
 
+dcc:
+  security:
+    mode: dev
+
 server:
   port: 8080
