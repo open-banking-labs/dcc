@@ -16,6 +16,16 @@ import cn.org.openbanking.dcc.app.governance.ChangeRequestUseCase;
 import cn.org.openbanking.dcc.app.governance.QualityRuleUseCase;
 import cn.org.openbanking.dcc.app.governance.RuleEvaluator;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
+import cn.org.openbanking.dcc.app.kind.ApplyKindHandler;
+import cn.org.openbanking.dcc.app.kind.ConceptKindHandler;
+import cn.org.openbanking.dcc.app.kind.DescribeKindHandler;
+import cn.org.openbanking.dcc.app.kind.DictionaryKindHandler;
+import cn.org.openbanking.dcc.app.kind.EntityKindHandler;
+import cn.org.openbanking.dcc.app.kind.HandlerRegistry;
+import cn.org.openbanking.dcc.app.kind.ImpactKindHandler;
+import cn.org.openbanking.dcc.app.kind.PublishKindHandler;
+import cn.org.openbanking.dcc.app.kind.SearchKindHandler;
+import cn.org.openbanking.dcc.app.kind.ValidateKindHandler;
 import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
 import cn.org.openbanking.dcc.app.materialize.MaterializationHasher;
@@ -66,15 +76,65 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    public SearchUseCase searchUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                       EntityRepository entities, ReferenceCounter references) {
-        return new SearchUseCase(concepts, dictionaries, entities, references);
+    public ConceptKindHandler conceptKindHandler(ConceptRepository concepts, ReferenceCounter references,
+                                                 IdGenerator ids) {
+        return new ConceptKindHandler(concepts, references, ids);
     }
 
     @Bean
-    public DescribeUseCase describeUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                           EntityRepository entities) {
-        return new DescribeUseCase(concepts, dictionaries, entities);
+    public DictionaryKindHandler dictionaryKindHandler(DictionaryRepository dictionaries,
+                                                       ReferenceCounter references, IdGenerator ids) {
+        return new DictionaryKindHandler(dictionaries, references, ids);
+    }
+
+    @Bean
+    public EntityKindHandler entityKindHandler(DictionaryRepository dictionaries,
+                                               EntityRepository entities, ReferenceCounter references,
+                                               ChangeRequestStore changeRequests, EntityQuota quota,
+                                               QualityRuleRepository rules, RuleEvaluator evaluator,
+                                               IdGenerator ids, Clock clock) {
+        return new EntityKindHandler(entities, dictionaries, references, changeRequests, quota, rules, evaluator,
+                ids, clock);
+    }
+
+    @Bean
+    public HandlerRegistry<ApplyKindHandler> applyKindRegistry(List<ApplyKindHandler> handlers) {
+        return new HandlerRegistry<>(handlers);
+    }
+
+    @Bean
+    public HandlerRegistry<ValidateKindHandler> validateKindRegistry(List<ValidateKindHandler> handlers) {
+        return new HandlerRegistry<>(handlers);
+    }
+
+    @Bean
+    public HandlerRegistry<DescribeKindHandler> describeKindRegistry(List<DescribeKindHandler> handlers) {
+        return new HandlerRegistry<>(handlers);
+    }
+
+    @Bean
+    public HandlerRegistry<PublishKindHandler> publishKindRegistry(List<PublishKindHandler> handlers) {
+        return new HandlerRegistry<>(handlers);
+    }
+
+    @Bean
+    public HandlerRegistry<SearchKindHandler> searchKindRegistry(List<SearchKindHandler> handlers) {
+        return new HandlerRegistry<>(handlers);
+    }
+
+    @Bean
+    public HandlerRegistry<ImpactKindHandler> impactKindRegistry(List<ImpactKindHandler> handlers) {
+        return new HandlerRegistry<>(handlers);
+    }
+
+    @Bean
+    public SearchUseCase searchUseCase(HandlerRegistry<SearchKindHandler> handlers) {
+        return new SearchUseCase(handlers);
+    }
+
+    @Bean
+    public DescribeUseCase describeUseCase(HandlerRegistry<DescribeKindHandler> handlers) {
+        return new DescribeUseCase(handlers);
     }
 
     @Bean
@@ -85,17 +145,13 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    public ValidateUseCase validateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                           EntityRepository entities, QualityRuleRepository rules,
-                                           RuleEvaluator evaluator) {
-        return new ValidateUseCase(concepts, dictionaries, entities, rules, evaluator);
+    public ValidateUseCase validateUseCase(HandlerRegistry<ValidateKindHandler> handlers) {
+        return new ValidateUseCase(handlers);
     }
 
     @Bean
-    public ApplyUseCase applyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                     EntityRepository entities, ChangeRequestStore changeRequests,
-                                     EntityQuota quota, IdGenerator ids, Clock clock) {
-        return new ApplyUseCase(concepts, dictionaries, entities, changeRequests, quota, ids, clock);
+    public ApplyUseCase applyUseCase(HandlerRegistry<ApplyKindHandler> handlers) {
+        return new ApplyUseCase(handlers);
     }
 
     @Bean
@@ -144,9 +200,8 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    public PublishUseCase publishUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                         EntityRepository entities) {
-        return new PublishUseCase(concepts, dictionaries, entities);
+    public PublishUseCase publishUseCase(HandlerRegistry<PublishKindHandler> handlers) {
+        return new PublishUseCase(handlers);
     }
 
     @Bean
@@ -161,9 +216,8 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    public ImpactUseCase impactUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                       EntityRepository entities, ReferenceCounter references) {
-        return new ImpactUseCase(concepts, dictionaries, entities, references);
+    public ImpactUseCase impactUseCase(HandlerRegistry<ImpactKindHandler> handlers) {
+        return new ImpactUseCase(handlers);
     }
 
     /**
