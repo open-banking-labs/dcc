@@ -29,7 +29,7 @@ public class ChangeRequestUseCase {
     }
 
     public List<ChangeRequest> list(ChangeRequestStatus status) {
-        return requests.findByStatus(status == null ? ChangeRequestStatus.PENDING : status);
+        return status == null ? requests.findAll() : requests.findByStatus(status);
     }
 
     public ChangeRequest approve(UUID id, String actor, String note) {

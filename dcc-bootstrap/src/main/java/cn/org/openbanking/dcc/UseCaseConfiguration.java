@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc;
 
 import cn.org.openbanking.dcc.app.GeneratorPort;
+import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
@@ -58,8 +59,9 @@ public class UseCaseConfiguration {
 
     @Bean
     public ApplyUseCase applyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                     EntityRepository entities, ChangeRequestStore changeRequests) {
-        return new ApplyUseCase(concepts, dictionaries, entities, changeRequests);
+                                     EntityRepository entities, ChangeRequestStore changeRequests,
+                                     EntityQuota quota) {
+        return new ApplyUseCase(concepts, dictionaries, entities, changeRequests, quota);
     }
 
     @Bean

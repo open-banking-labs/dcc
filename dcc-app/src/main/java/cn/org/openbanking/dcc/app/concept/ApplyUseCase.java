@@ -4,6 +4,7 @@ import cn.org.openbanking.dcc.app.ApplyMode;
 import cn.org.openbanking.dcc.app.Definitions;
 import cn.org.openbanking.dcc.app.IdGenerator;
 import cn.org.openbanking.dcc.app.MetadataKind;
+import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.app.SystemIdGenerator;
 import cn.org.openbanking.dcc.domain.catalog.Concept;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
@@ -45,20 +46,32 @@ public class ApplyUseCase {
     private final DictionaryRepository dictionaries;
     private final EntityRepository entities;
     private final ChangeRequestStore changeRequests;
+    private final EntityQuota quota;
     private final IdGenerator ids;
     private final Clock clock;
 
     public ApplyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
                         ChangeRequestStore changeRequests) {
-        this(concepts, dictionaries, entities, changeRequests, new SystemIdGenerator(), Clock.systemUTC());
+        this(concepts, dictionaries, entities, changeRequests, () -> { });
+    }
+
+    public ApplyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
+                        ChangeRequestStore changeRequests, EntityQuota quota) {
+        this(concepts, dictionaries, entities, changeRequests, quota, new SystemIdGenerator(), Clock.systemUTC());
     }
 
     public ApplyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
                         ChangeRequestStore changeRequests, IdGenerator ids, Clock clock) {
+        this(concepts, dictionaries, entities, changeRequests, () -> { }, ids, clock);
+    }
+
+    public ApplyUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
+                        ChangeRequestStore changeRequests, EntityQuota quota, IdGenerator ids, Clock clock) {
         this.concepts = concepts;
         this.dictionaries = dictionaries;
         this.entities = entities;
         this.changeRequests = changeRequests;
+        this.quota = quota;
         this.ids = ids;
         this.clock = clock;
     }
@@ -116,6 +129,7 @@ public class ApplyUseCase {
         Map<String, Object> payload = command.payload();
         Code code = Definitions.code(payload, "code");
         if (command.mode() == ApplyMode.CREATE) {
+            quota.assertCanCreateEntity();
             LogicalEntity created = Definitions.entity(payload, ids.next(), entities, null);
             LogicalEntity saved = entities.save(created);
             return new Result(saved.code().value(), saved.version().toString(), saved.status().name(), null, null);

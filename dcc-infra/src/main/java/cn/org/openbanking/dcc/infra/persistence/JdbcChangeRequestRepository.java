@@ -51,6 +51,12 @@ public class JdbcChangeRequestRepository implements ChangeRequestRepository {
                 mapper(), tenants.current().value(), status.name());
     }
 
+    @Override
+    public List<ChangeRequest> findAll() {
+        return jdbc.query("select * from change_request where tenant_id = ? order by created_at desc",
+                mapper(), tenants.current().value());
+    }
+
     private RowMapper<ChangeRequest> mapper() {
         return (rs, rowNum) -> ChangeRequest.restore(rs.getObject("id", UUID.class),
                 new Code(rs.getString("target_code")), rs.getString("target_type"), rs.getString("change_kind"),

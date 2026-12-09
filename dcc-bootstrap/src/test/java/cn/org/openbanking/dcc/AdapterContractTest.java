@@ -121,7 +121,7 @@ class AdapterContractTest {
         Seed seed = seedEntity();
 
         MvcResult rest = mvc.perform(get("/api/v1/search")
-                        .param("q", "手机号")
+                        .param("q", seed.dictionary())
                         .param("kinds", "DICTIONARY")
                         .param("limit", "10"))
                 .andExpect(status().isOk())
@@ -131,7 +131,7 @@ class AdapterContractTest {
                 .filter(hit -> hit.code().equals(seed.dictionary()))
                 .findFirst().orElseThrow();
 
-        Object raw = tools.search("手机号", List.of("DICTIONARY"), 10);
+        Object raw = tools.search(seed.dictionary(), List.of("DICTIONARY"), 10);
         assertThat(raw).isInstanceOf(SearchResponse.class);
         SearchResponse.SearchHit mcpHit = ((SearchResponse) raw).results().stream()
                 .filter(hit -> hit.code().equals(seed.dictionary()))
@@ -233,12 +233,12 @@ class AdapterContractTest {
         Seed seed = seedEntity();
 
         SearchResponse byQuery = searchResponse(mvc.perform(get("/api/v1/search")
-                        .param("query", "手机号").param("kinds", "DICTIONARY"))
+                        .param("query", seed.dictionary()).param("kinds", "DICTIONARY"))
                 .andExpect(status().isOk()).andReturn());
         SearchResponse byLegacyQ = searchResponse(mvc.perform(get("/api/v1/search")
-                        .param("q", "手机号").param("kinds", "DICTIONARY"))
+                        .param("q", seed.dictionary()).param("kinds", "DICTIONARY"))
                 .andExpect(status().isOk()).andReturn());
-        Object raw = tools.search("手机号", List.of("DICTIONARY"), 10);
+        Object raw = tools.search(seed.dictionary(), List.of("DICTIONARY"), 10);
         assertThat(raw).isInstanceOf(SearchResponse.class);
         SearchResponse byMcp = (SearchResponse) raw;
 

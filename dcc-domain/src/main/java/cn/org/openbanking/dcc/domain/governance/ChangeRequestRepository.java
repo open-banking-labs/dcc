@@ -11,4 +11,7 @@ public interface ChangeRequestRepository {
     Optional<ChangeRequest> findById(UUID id);
 
     List<ChangeRequest> findByStatus(ChangeRequestStatus status);
+
+    /** All change requests of the current tenant, regardless of decision status. */
+    List<ChangeRequest> findAll();
 }
