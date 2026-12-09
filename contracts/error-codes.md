@@ -29,6 +29,7 @@
 | `TENANT_INACTIVE` | 403 | 租户停用 | 停止 |
 | `QUOTA_EXCEEDED` | 429 | 超出租户配额 | 停止，提示升级套餐 |
 | `RATE_LIMITED` | 429 | 触发限流 | 退避后重试 |
+| `INTERNAL_ERROR` | 500 | 未预期内部错误 | 停止，不要重试；带 traceId 报告 |
 
 ## 领域
 

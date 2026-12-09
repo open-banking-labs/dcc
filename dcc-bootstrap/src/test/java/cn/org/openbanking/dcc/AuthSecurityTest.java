@@ -92,6 +92,7 @@ class AuthSecurityTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(jsonPath("$.details").isMap())
                 .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
@@ -124,7 +125,9 @@ class AuthSecurityTest {
                         .content(conceptBody("concept.auth." + suffix())))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.details").isMap())
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     @Test

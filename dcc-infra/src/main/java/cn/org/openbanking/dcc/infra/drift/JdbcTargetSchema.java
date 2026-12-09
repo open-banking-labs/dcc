@@ -1,6 +1,8 @@
 package cn.org.openbanking.dcc.infra.drift;
 
 import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Condition;
@@ -22,6 +24,8 @@ import java.util.Set;
 @ConditionalOnProperty(name = JdbcTargetSchema.URL_PROPERTY)
 @Conditional(JdbcTargetSchema.NonBlankUrlCondition.class)
 public class JdbcTargetSchema implements TargetSchema {
+
+    private static final Logger log = LoggerFactory.getLogger(JdbcTargetSchema.class);
 
     static final String URL_PROPERTY = "dcc.drift.target.url";
 
@@ -53,6 +57,8 @@ public class JdbcTargetSchema implements TargetSchema {
                 return rows.next() && rows.getLong(1) > 0;
             }
         } catch (SQLException error) {
+            log.warn("Cannot inspect target table {}.{}: {} (SQLState={})", schema, table,
+                    error.getClass().getSimpleName(), error.getSQLState());
             throw new IllegalStateException("Cannot inspect target table " + schema + "." + table, error);
         }
     }
@@ -70,6 +76,8 @@ public class JdbcTargetSchema implements TargetSchema {
                 }
             }
         } catch (SQLException error) {
+            log.warn("Cannot inspect target columns of {}.{}: {} (SQLState={})", schema, table,
+                    error.getClass().getSimpleName(), error.getSQLState());
             throw new IllegalStateException("Cannot inspect target columns of " + schema + "." + table, error);
         }
         return names;

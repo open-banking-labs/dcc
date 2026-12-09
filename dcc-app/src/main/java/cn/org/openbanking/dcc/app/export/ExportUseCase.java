@@ -1,5 +1,6 @@
 package cn.org.openbanking.dcc.app.export;
 
+import cn.org.openbanking.dcc.app.Enums;
 import cn.org.openbanking.dcc.app.IdGenerator;
 import cn.org.openbanking.dcc.domain.catalog.Concept;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
@@ -29,6 +30,8 @@ import cn.org.openbanking.dcc.domain.shared.NotFoundException;
 import cn.org.openbanking.dcc.domain.shared.TenantId;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,13 +43,14 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /** One use case shared by REST and MCP: catalog, async job lifecycle and local file lookup. */
 public class ExportUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(ExportUseCase.class);
 
     public record Command(String type, String format, String templateCode, String applicationCode,
                           List<String> codes, String dialect, Boolean baseline) {
@@ -193,8 +197,8 @@ public class ExportUseCase {
 
     /** Persists the PENDING job, then hands execution to the background executor. */
     public ExportJob create(Command command) {
-        ExportType type = parse(ExportType.class, command.type(), "type");
-        ExportFormat format = parse(ExportFormat.class, command.format(), "format");
+        ExportType type = Enums.parse(ExportType.class, command.type(), "type");
+        ExportFormat format = Enums.parse(ExportFormat.class, command.format(), "format");
         ExportHandler handler = handlers.require(type, format);
         boolean baseline = Boolean.TRUE.equals(command.baseline());
         if (baseline && type != ExportType.DDL) {
@@ -252,6 +256,7 @@ public class ExportUseCase {
         try {
             running = jobs.save(job.start());
         } catch (RuntimeException error) {
+            log.warn("Export job {} failed to start: {}", job.id(), message(error));
             jobs.save(ExportJob.restore(job.id(), job.tenant(), job.type(), job.format(), job.scope(),
                     job.dialectCode(), job.baseline(), ExportStatus.FAILED, null, message(error), job.createdAt()));
             return;
@@ -264,6 +269,7 @@ public class ExportUseCase {
             files.save(fileName, rendered.bytes());
             jobs.save(running.succeed(fileName));
         } catch (RuntimeException error) {
+            log.warn("Export job {} failed: {}", job.id(), message(error));
             jobs.save(running.fail(message(error)));
         }
     }
@@ -425,16 +431,5 @@ public class ExportUseCase {
     private static String message(RuntimeException error) {
         String message = error.getMessage();
         return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
-    }
-
-    private static <T extends Enum<T>> T parse(Class<T> type, String value, String path) {
-        if (value == null || value.isBlank()) {
-            throw new ValidationFailedException(path + " is required", path);
-        }
-        try {
-            return Enum.valueOf(type, value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException error) {
-            throw new ValidationFailedException(path + " is invalid: " + value, path);
-        }
     }
 }

@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc.adapter.mcp;
 
 import cn.org.openbanking.dcc.app.ApplyMode;
+import cn.org.openbanking.dcc.app.Enums;
 import cn.org.openbanking.dcc.app.MetadataKind;
 import cn.org.openbanking.dcc.app.TargetFormat;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
@@ -34,7 +35,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /** Pure MCP protocol mapping: arguments ⇄ commands ⇄ structured results. */
@@ -58,12 +58,12 @@ public final class McpProtocolMapper {
         if (value == null || value.isBlank()) {
             throw new ValidationFailedException("kind is required", "kind");
         }
-        return parse(MetadataKind.class, value, "kind");
+        return Enums.parse(MetadataKind.class, value, "kind");
     }
 
     public ApplyUseCase.Command applyCommand(String kind, Object payload, String mode, String message) {
         ApplyMode applyMode = mode == null || mode.isBlank()
-                ? ApplyMode.CREATE : parse(ApplyMode.class, mode, "mode");
+                ? ApplyMode.CREATE : Enums.parse(ApplyMode.class, mode, "mode");
         return new ApplyUseCase.Command(kind(kind), payload(payload), applyMode, message);
     }
 
@@ -89,7 +89,7 @@ public final class McpProtocolMapper {
                         .map(item -> new MapUseCase.OmittedCommand(item.fieldCode(), item.reason()))
                         .toList();
         return new MapUseCase.Command(entityCode, entityVersion, applicationCode,
-                parse(TargetKind.class, targetKind, "targetKind"), targetName, mapped, omitted, dialectCode);
+                Enums.parse(TargetKind.class, targetKind, "targetKind"), targetName, mapped, omitted, dialectCode);
     }
 
     public GenerateUseCase.Command generateCommand(String entityCode, String entityVersion, String applicationCode,
@@ -198,15 +198,7 @@ public final class McpProtocolMapper {
     private MapUseCase.MappingCommand mapping(FieldMappingRequest request) {
         return new MapUseCase.MappingCommand(request.fieldCode(), request.targetField(), request.length(),
                 request.precision(), request.scale(),
-                request.masking() == null ? null : parse(Masking.class, request.masking(), "masking"),
+                request.masking() == null ? null : Enums.parse(Masking.class, request.masking(), "masking"),
                 request.nullable());
-    }
-
-    private static <T extends Enum<T>> T parse(Class<T> type, String value, String path) {
-        try {
-            return Enum.valueOf(type, value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException error) {
-            throw new ValidationFailedException(path + " is invalid: " + value, path);
-        }
     }
 }

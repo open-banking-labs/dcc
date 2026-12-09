@@ -7,6 +7,8 @@ import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.shared.ConflictException;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.time.Clock;
@@ -19,6 +21,7 @@ import java.util.regex.Pattern;
 /** Appends Flyway-style scripts per target; replaying the same version transition is a no-op. */
 public class DdlScriptUseCase {
 
+    private static final Logger log = LoggerFactory.getLogger(DdlScriptUseCase.class);
     private static final Pattern VERSION = Pattern.compile("V(\\d+)");
     private static final int MAX_VERSION_ATTEMPTS = 3;
 
@@ -102,6 +105,8 @@ public class DdlScriptUseCase {
             try {
                 return store.save(script);
             } catch (DuplicateKeyException conflict) {
+                log.warn("DDL script version conflict for {}/{} (attempt {}/{})",
+                        application, targetRef, attempt, MAX_VERSION_ATTEMPTS);
                 DdlScript raced = sameChange(store.findByTarget(application, targetRef), entityCode,
                         fromVersion, toVersion);
                 if (raced != null) {

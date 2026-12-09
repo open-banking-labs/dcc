@@ -89,6 +89,20 @@ class ObservabilityTest {
     }
 
     @Test
+    void invalidTraceIdIsReplacedWithSafeGeneratedId() throws Exception {
+        String incoming = "bad trace id!\n";
+
+        MvcResult result = mvc.perform(get("/actuator/health").header(TRACE_ID_HEADER, incoming))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String traceId = result.getResponse().getHeader(TRACE_ID_HEADER);
+        assertThat(traceId).matches("[A-Za-z0-9._-]{8,64}").isNotEqualTo(incoming);
+        assertThat(UUID.fromString(traceId)).isNotNull();
+        assertThat(MDC.get(MDC_KEY)).isNull();
+    }
+
+    @Test
     void errorBodyTraceIdMatchesResponseHeader() throws Exception {
         String incoming = "trace-error-" + UUID.randomUUID();
 

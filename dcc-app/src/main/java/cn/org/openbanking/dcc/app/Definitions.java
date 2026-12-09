@@ -214,14 +214,10 @@ public final class Definitions {
         if (value == null) {
             return fallback;
         }
-        String name = String.valueOf(value).trim().toUpperCase(Locale.ROOT);
+        String name = String.valueOf(value).trim();
         if (name.isEmpty()) {
             return fallback;
         }
-        try {
-            return Enum.valueOf(type, name);
-        } catch (IllegalArgumentException e) {
-            throw new ValidationFailedException(key + " is invalid: " + value, path);
-        }
+        return Enums.parse(type, name, path);
     }
 }

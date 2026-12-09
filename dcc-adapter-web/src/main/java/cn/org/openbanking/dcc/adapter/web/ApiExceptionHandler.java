@@ -3,9 +3,11 @@ package cn.org.openbanking.dcc.adapter.web;
 import cn.org.openbanking.dcc.client.ErrorResponse;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ErrorCode;
-import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import jakarta.persistence.OptimisticLockException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -13,6 +15,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 import java.util.UUID;
@@ -20,6 +23,8 @@ import java.util.UUID;
 /** Maps every domain error to the single contract body: code, message, details, traceId. */
 @RestControllerAdvice
 public final class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ErrorResponse> domain(DomainException error) {
@@ -29,8 +34,20 @@ public final class ApiExceptionHandler {
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentTypeMismatchException.class,
             HttpMessageNotReadableException.class})
     public ResponseEntity<ErrorResponse> badRequest(Exception error) {
-        return body(ErrorCode.VALIDATION_FAILED, error.getMessage(),
-                Map.of("message", error.getMessage() == null ? "" : error.getMessage()));
+        String message = error.getMessage() == null ? "Invalid request" : error.getMessage();
+        return body(ErrorCode.VALIDATION_FAILED, message, Map.of("message", message));
+    }
+
+    /** Unique or foreign-key violations are reported as a duplicate code without exposing SQL. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> dataIntegrity(DataIntegrityViolationException error) {
+        return body(ErrorCode.CODE_DUPLICATE, "Data conflicts with existing records", Map.of());
+    }
+
+    /** Spring's static-resource handler reports an unknown path as a missing resource. */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> noResource(NoResourceFoundException error) {
+        return body(ErrorCode.NOT_FOUND, "Resource not found", Map.of());
     }
 
     @ExceptionHandler({OptimisticLockException.class, ObjectOptimisticLockingFailureException.class})
@@ -42,15 +59,24 @@ public final class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> unexpected(Exception error) {
-        return body(ErrorCode.GENERATION_FAILED, error.getMessage() == null ? "unexpected error" : error.getMessage(),
-                Map.of("message", String.valueOf(error.getMessage())));
+        String traceId = traceId();
+        log.error("Unexpected error [traceId={}]", traceId, error);
+        return body(ErrorCode.INTERNAL_ERROR, "internal error", Map.of("traceId", traceId), traceId);
     }
 
     private ResponseEntity<ErrorResponse> body(ErrorCode code, String message, Map<String, Object> details) {
-        String traceId = MDC.get("traceId");
-        ErrorResponse response = new ErrorResponse(code.name(), message, details,
-                traceId == null || traceId.isBlank() ? UUID.randomUUID().toString() : traceId);
+        return body(code, message, details, traceId());
+    }
+
+    private ResponseEntity<ErrorResponse> body(ErrorCode code, String message, Map<String, Object> details,
+                                               String traceId) {
+        ErrorResponse response = new ErrorResponse(code.name(), message, details, traceId);
         return ResponseEntity.status(status(code)).body(response);
+    }
+
+    private static String traceId() {
+        String traceId = MDC.get("traceId");
+        return traceId == null || traceId.isBlank() ? UUID.randomUUID().toString() : traceId;
     }
 
     private static HttpStatus status(ErrorCode code) {
@@ -68,7 +94,7 @@ public final class ApiExceptionHandler {
                     IDENTITY_FIELD_INVALID, FIELD_TYPE_AMBIGUOUS, REQUIRED_FIELD_UNMAPPED,
                     TARGET_TYPE_NARROWED, FK_TARGET_MISSING -> HttpStatus.UNPROCESSABLE_ENTITY;
             case ARTIFACT_READ_ONLY -> HttpStatus.METHOD_NOT_ALLOWED;
-            case GENERATION_FAILED -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case GENERATION_FAILED, INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     }
 }

@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc.adapter.web;
 
 import cn.org.openbanking.dcc.app.ApplyMode;
+import cn.org.openbanking.dcc.app.Enums;
 import cn.org.openbanking.dcc.app.MetadataKind;
 import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
@@ -52,7 +53,6 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /** Pure protocol mapping: DTO ⇄ command ⇄ DTO. No domain decisions live here. */
@@ -79,7 +79,7 @@ public final class ProtocolMapper {
             }
             throw new ValidationFailedException("kind is required", "kind");
         }
-        return parse(MetadataKind.class, value, "kind");
+        return Enums.parse(MetadataKind.class, value, "kind");
     }
 
     public ApplyUseCase.Command applyCommand(ApplyRequest request) {
@@ -98,8 +98,8 @@ public final class ProtocolMapper {
                 : request.omittedFields().stream()
                         .map(item -> new MapUseCase.OmittedCommand(item.fieldCode(), item.reason())).toList();
         return new MapUseCase.Command(request.entityCode(), request.entityVersion(), request.applicationCode(),
-                parse(TargetKind.class, request.targetKind(), "targetKind"), request.targetName(), mappings, omissions,
-                request.dialectCode(), placement(request.placement()));
+                Enums.parse(TargetKind.class, request.targetKind(), "targetKind"), request.targetName(), mappings,
+                omissions, request.dialectCode(), placement(request.placement()));
     }
 
     public GenerateUseCase.Command generateCommand(GenerateRequest request) {
@@ -286,7 +286,7 @@ public final class ProtocolMapper {
                 "placement.sharding.keyField")), sharding.namePattern());
         Partitioning partition = partitioning == null ? null : new Partitioning(
                 new Code(require(partitioning.keyField(), "placement.partitioning.keyField")),
-                parse(PartitionType.class, partitioning.type(), "placement.partitioning.type"),
+                Enums.parse(PartitionType.class, partitioning.type(), "placement.partitioning.type"),
                 partitioning.count(), partitioning.interval(), partitioning.values());
         return new TablePlacement(shard, partition);
     }
@@ -321,19 +321,11 @@ public final class ProtocolMapper {
     private MapUseCase.MappingCommand mapping(FieldMappingRequest request) {
         return new MapUseCase.MappingCommand(request.fieldCode(), request.targetField(), request.length(),
                 request.precision(), request.scale(),
-                request.masking() == null ? null : parse(Masking.class, request.masking(), "masking"),
+                request.masking() == null ? null : Enums.parse(Masking.class, request.masking(), "masking"),
                 request.nullable());
     }
 
     private ApplyMode mode(String value) {
-        return value == null || value.isBlank() ? ApplyMode.CREATE : parse(ApplyMode.class, value, "mode");
-    }
-
-    private static <T extends Enum<T>> T parse(Class<T> type, String value, String path) {
-        try {
-            return Enum.valueOf(type, value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException error) {
-            throw new ValidationFailedException(path + " is invalid: " + value, path);
-        }
+        return value == null || value.isBlank() ? ApplyMode.CREATE : Enums.parse(ApplyMode.class, value, "mode");
     }
 }
