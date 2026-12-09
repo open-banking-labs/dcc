@@ -26,6 +26,11 @@ spring:
 dcc:
   security:
     mode: dev
+  drift:
+    target:
+      url: ${DCC_DRIFT_TARGET_URL:}
+      username: ${DCC_DRIFT_TARGET_USERNAME:}
+      password: ${DCC_DRIFT_TARGET_PASSWORD:}
 
 server:
   port: 8080

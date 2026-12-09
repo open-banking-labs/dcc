@@ -5,6 +5,7 @@ import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.domain.platform.EntityQuota;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
+import cn.org.openbanking.dcc.app.drift.DatabaseDriftUseCase;
 import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
@@ -22,6 +23,7 @@ import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.catalog.ReferenceCounter;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
+import cn.org.openbanking.dcc.domain.artifact.TargetSchema;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.governance.AuditLog;
 import cn.org.openbanking.dcc.domain.governance.ChangeRequestRepository;
@@ -32,6 +34,8 @@ import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.Optional;
 
 /** Assembles the use cases once; REST and MCP inject the very same bean instances. */
 @Configuration(proxyBeanMethods = false)
@@ -85,6 +89,13 @@ public class UseCaseConfiguration {
     public DriftUseCase driftUseCase(EntityRepository entities, MaterializationStore materializations,
                                      ArtifactStore artifacts) {
         return new DriftUseCase(entities, materializations, artifacts);
+    }
+
+    @Bean
+    public DatabaseDriftUseCase databaseDriftUseCase(ArtifactStore artifacts,
+                                                     MaterializationStore materializations,
+                                                     Optional<TargetSchema> target) {
+        return new DatabaseDriftUseCase(artifacts, materializations, target);
     }
 
     @Bean

@@ -5,6 +5,7 @@ import cn.org.openbanking.dcc.app.MetadataKind;
 import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
+import cn.org.openbanking.dcc.app.drift.DatabaseDriftUseCase;
 import cn.org.openbanking.dcc.app.drift.DriftUseCase;
 import cn.org.openbanking.dcc.app.entity.ValidateUseCase;
 import cn.org.openbanking.dcc.app.generate.GenerateUseCase;
@@ -17,6 +18,8 @@ import cn.org.openbanking.dcc.client.ArtifactResponse;
 import cn.org.openbanking.dcc.client.DescribeResponse;
 import cn.org.openbanking.dcc.client.DriftRequest;
 import cn.org.openbanking.dcc.client.DriftResponse;
+import cn.org.openbanking.dcc.client.DatabaseDriftRequest;
+import cn.org.openbanking.dcc.client.DatabaseDriftResponse;
 import cn.org.openbanking.dcc.client.FieldMappingRequest;
 import cn.org.openbanking.dcc.client.GenerateRequest;
 import cn.org.openbanking.dcc.client.GenerateResponse;
@@ -94,6 +97,10 @@ public final class ProtocolMapper {
 
     public DriftUseCase.Command driftCommand(DriftRequest request) {
         return new DriftUseCase.Command(request.applicationCode());
+    }
+
+    public DatabaseDriftUseCase.Command databaseDriftCommand(DatabaseDriftRequest request) {
+        return new DatabaseDriftUseCase.Command(request.applicationCode());
     }
 
     public SearchResponse search(cn.org.openbanking.dcc.app.search.SearchUseCase.Result result) {
@@ -181,6 +188,13 @@ public final class ProtocolMapper {
         return new DriftResponse(result.findings().stream()
                 .map(item -> new DriftResponse.Finding(item.kind(), item.ref(), item.severity(),
                         item.expected(), item.actual()))
+                .toList());
+    }
+
+    public DatabaseDriftResponse databaseDrift(DatabaseDriftUseCase.Result result) {
+        return new DatabaseDriftResponse(result.findings().stream()
+                .map(item -> new DatabaseDriftResponse.Finding(item.kind(), item.ref(), item.column(),
+                        item.severity(), item.message()))
                 .toList());
     }
 
