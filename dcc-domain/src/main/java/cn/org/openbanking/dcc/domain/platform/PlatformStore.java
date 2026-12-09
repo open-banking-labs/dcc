@@ -27,6 +27,9 @@ public interface PlatformStore {
 
     Optional<Invoice> findInvoice(String tenantCode, UUID id);
 
+    /** Reads the invoice while holding its row lock for the surrounding transaction. */
+    Optional<Invoice> findInvoiceForUpdate(String tenantCode, UUID id);
+
     void markPaid(UUID id);
 
     List<Invoice> invoices(String tenantCode);

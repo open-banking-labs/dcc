@@ -117,6 +117,13 @@ public class JdbcPlatformStore implements PlatformStore {
     }
 
     @Override
+    public Optional<Invoice> findInvoiceForUpdate(String tenantCode, UUID id) {
+        UUID tenantId = tenantId(tenantCode);
+        return jdbc.query("select * from invoice where tenant_id = ? and id = ? for update",
+                invoice(tenantCode), tenantId, id).stream().findFirst();
+    }
+
+    @Override
     public void markPaid(UUID id) {
         jdbc.update("update invoice set status = 'PAID' where id = ? and status = 'ISSUED'", id);
     }

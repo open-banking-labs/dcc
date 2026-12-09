@@ -26,6 +26,8 @@ public class JdbcQuotaGuard implements EntityQuota {
     @Override
     public void assertCanCreateEntity() {
         UUID tenantId = tenants.current().value();
+        // Serialize quota checks for a tenant before counting: two creators must not both see a free slot.
+        jdbc.query("select id from tenant where id = ? for update", rs -> { }, tenantId);
         String planCode = jdbc.query("select plan_code from tenant where id = ?",
                         (rs, rowNum) -> {
                             String code = rs.getString("plan_code");

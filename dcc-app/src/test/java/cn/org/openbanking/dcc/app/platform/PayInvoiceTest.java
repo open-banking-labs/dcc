@@ -128,6 +128,11 @@ class PayInvoiceTest {
         }
 
         @Override
+        public Optional<Invoice> findInvoiceForUpdate(String tenantCode, UUID id) {
+            return findInvoice(tenantCode, id);
+        }
+
+        @Override
         public void markPaid(UUID id) {
             markPaidCalls++;
             Invoice current = invoices.get(id);

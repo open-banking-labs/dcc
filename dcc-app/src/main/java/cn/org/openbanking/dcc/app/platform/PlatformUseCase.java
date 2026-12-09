@@ -78,7 +78,7 @@ public class PlatformUseCase {
 
     @Transactional
     public Invoice payInvoice(String tenantCode, UUID invoiceId) {
-        Invoice invoice = store.findInvoice(tenantCode, invoiceId)
+        Invoice invoice = store.findInvoiceForUpdate(tenantCode, invoiceId)
                 .orElseThrow(() -> new NotFoundException("Invoice not found: " + invoiceId));
         if ("PAID".equals(invoice.status())) {
             return invoice;

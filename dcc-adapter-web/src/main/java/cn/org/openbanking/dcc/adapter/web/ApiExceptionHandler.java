@@ -4,10 +4,12 @@ import cn.org.openbanking.dcc.client.ErrorResponse;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ErrorCode;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
+import jakarta.persistence.OptimisticLockException;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -29,6 +31,13 @@ public final class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> badRequest(Exception error) {
         return body(ErrorCode.VALIDATION_FAILED, error.getMessage(),
                 Map.of("message", error.getMessage() == null ? "" : error.getMessage()));
+    }
+
+    @ExceptionHandler({OptimisticLockException.class, ObjectOptimisticLockingFailureException.class})
+    public ResponseEntity<ErrorResponse> optimisticLock(Exception error) {
+        String message = error.getMessage() == null || error.getMessage().isBlank()
+                ? "Concurrent modification detected" : error.getMessage();
+        return body(ErrorCode.CONFLICT, message, Map.of("message", message));
     }
 
     @ExceptionHandler(Exception.class)
