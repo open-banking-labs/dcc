@@ -78,7 +78,7 @@ public class DdlScriptUseCase {
         String scriptVersion = nextVersion(existing);
         DdlScript script = DdlScript.create(ids.next(), tenants.current(), application, targetRef, entityCode,
                 fromVersion, toVersion, scriptVersion, kind + ": " + rendered.description(), dialectCode,
-                rendered.script(), clock.instant());
+                rendered.script(), rendered.requiresReview(), clock.instant());
         return store.save(script);
     }
 

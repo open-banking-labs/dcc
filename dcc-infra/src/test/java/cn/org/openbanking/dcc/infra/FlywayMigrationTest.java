@@ -33,5 +33,9 @@ class FlywayMigrationTest {
                 "tenant", "concept", "concept_alias", "dictionary_item", "dictionary_enum_value",
                 "logical_entity", "logical_entity_version", "entity_field_projection",
                 "materialization", "artifact", "reference", "change_request", "ddl_script");
+        List<String> ddlColumns = jdbc.queryForList(
+                "select column_name from information_schema.columns where lower(table_name) = 'ddl_script'",
+                String.class);
+        assertThat(ddlColumns).contains("requires_review");
     }
 }

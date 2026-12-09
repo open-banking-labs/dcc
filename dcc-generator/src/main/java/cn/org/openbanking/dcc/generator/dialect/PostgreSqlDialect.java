@@ -122,6 +122,22 @@ public final class PostgreSqlDialect implements SqlDialect {
                 + " FOR VALUES FROM (" + PartitionSql.literal(from) + ") TO (" + PartitionSql.literal(to) + ");";
     }
 
+    @Override
+    public boolean supportsPrimaryKeyAlteration() {
+        return true;
+    }
+
+    @Override
+    public String dropPrimaryKey(String qualifiedTable, String tableName) {
+        return "ALTER TABLE " + qualifiedTable + " DROP CONSTRAINT IF EXISTS " + quote(tableName + "_pkey") + ";";
+    }
+
+    @Override
+    public String addPrimaryKey(String qualifiedTable, List<String> columns) {
+        return "ALTER TABLE " + qualifiedTable + " ADD PRIMARY KEY ("
+                + columns.stream().map(this::quote).reduce((left, right) -> left + ", " + right).orElse("") + ");";
+    }
+
     private String rangeChild(String qualifiedTable, String baseTable, int index, String from, String to) {
         return "CREATE TABLE " + qualifiedChild(qualifiedTable, baseTable, index) + " PARTITION OF " + qualifiedTable
                 + " FOR VALUES FROM (" + from + ") TO (" + to + ");";

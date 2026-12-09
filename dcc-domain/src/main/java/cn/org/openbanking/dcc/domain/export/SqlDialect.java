@@ -53,6 +53,34 @@ public interface SqlDialect {
         throw unsupported("ADD RANGE PARTITION");
     }
 
+    /** True when this dialect can express a primary-key replacement with plain ALTER statements. */
+    default boolean supportsPrimaryKeyAlteration() {
+        return false;
+    }
+
+    /**
+     * Drops the existing primary key. {@code tableName} is the unqualified physical table name,
+     * used by dialects whose constraint names are derived from it (PostgreSQL).
+     */
+    default String dropPrimaryKey(String qualifiedTable, String tableName) {
+        throw unsupported("DROP PRIMARY KEY");
+    }
+
+    /** Adds a primary key over the mapped identity columns. */
+    default String addPrimaryKey(String qualifiedTable, List<String> columns) {
+        throw unsupported("ADD PRIMARY KEY");
+    }
+
+    /** True when this dialect can rebuild HASH partitions with one ALTER statement. */
+    default boolean supportsHashRepartition() {
+        return false;
+    }
+
+    /** Rebuilds a table with the target HASH partition count; implementations must warn about data rebuild. */
+    default String repartitionHash(String qualifiedTable, String column, int partitions) {
+        throw unsupported("HASH repartition");
+    }
+
     private ValidationFailedException unsupported(String operation) {
         return new ValidationFailedException(
                 operation + " is not supported by dialect " + code() + "; 需人工迁移（manual migration）", "dialect");

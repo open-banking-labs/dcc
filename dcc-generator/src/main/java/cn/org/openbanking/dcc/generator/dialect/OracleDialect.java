@@ -81,4 +81,20 @@ public final class OracleDialect implements SqlDialect {
     public String dropColumn(String qualifiedTable, String column) {
         return "ALTER TABLE " + qualifiedTable + " DROP COLUMN " + quote(column) + ";";
     }
+
+    @Override
+    public boolean supportsPrimaryKeyAlteration() {
+        return true;
+    }
+
+    @Override
+    public String dropPrimaryKey(String qualifiedTable, String tableName) {
+        return "ALTER TABLE " + qualifiedTable + " DROP PRIMARY KEY;";
+    }
+
+    @Override
+    public String addPrimaryKey(String qualifiedTable, List<String> columns) {
+        return "ALTER TABLE " + qualifiedTable + " ADD PRIMARY KEY ("
+                + columns.stream().map(this::quote).reduce((left, right) -> left + ", " + right).orElse("") + ");";
+    }
 }

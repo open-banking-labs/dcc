@@ -21,7 +21,8 @@ import java.util.UUID;
 public class JdbcDdlScriptStore implements DdlScriptStore {
 
     private static final String COLUMNS = "id, tenant_id, application_code, target_ref, entity_code, "
-            + "from_version, to_version, script_version, description, dialect_code, script, checksum, created_at";
+            + "from_version, to_version, script_version, description, dialect_code, script, checksum, "
+            + "requires_review, created_at";
 
     private final JdbcTemplate jdbc;
     private final TenantProvider tenants;
@@ -43,10 +44,11 @@ public class JdbcDdlScriptStore implements DdlScriptStore {
             return existing;
         }
         try {
-            jdbc.update("insert into ddl_script (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            jdbc.update("insert into ddl_script (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     script.id(), tenant.value(), script.applicationCode(), script.targetRef(), script.entityCode(),
                     script.fromVersion(), script.toVersion(), script.scriptVersion(), script.description(),
-                    script.dialectCode(), script.script(), script.checksum(), Timestamp.from(script.createdAt()));
+                    script.dialectCode(), script.script(), script.checksum(), script.requiresReview(),
+                    Timestamp.from(script.createdAt()));
         } catch (DuplicateKeyException conflict) {
             return findChange(script.applicationCode(), script.targetRef(), script.entityCode(),
                     script.fromVersion(), script.toVersion()).orElseThrow(() -> conflict);
@@ -92,6 +94,7 @@ public class JdbcDdlScriptStore implements DdlScriptStore {
                 rs.getString("dialect_code"),
                 rs.getString("script"),
                 rs.getString("checksum"),
+                rs.getBoolean("requires_review"),
                 rs.getTimestamp("created_at").toInstant());
     }
 }

@@ -57,7 +57,9 @@ final class DdlZip {
         if (separator >= 0 && separator < table.length() - 1) {
             table = table.substring(separator + 1);
         }
-        String operation = script.description().toLowerCase(Locale.ROOT).startsWith("create") ? "create" : "alter";
+        String description = script.description().toLowerCase(Locale.ROOT);
+        String operation = description.contains("shrink_plan") ? "shrink"
+                : description.startsWith("create") ? "create" : "alter";
         return script.scriptVersion() + "__" + operation + "_" + table.replaceAll("[^A-Za-z0-9_-]", "_") + ".sql";
     }
 
@@ -68,12 +70,21 @@ final class DdlZip {
                 .append(withBaseline
                         ? "V000__baseline.sql 是当前范围的完整 CREATE（含分片与分区）。\n\n"
                         : "本次未包含 baseline；已有环境只需执行下面的增量脚本。\n\n");
+        long reviewCount = scripts.stream().filter(DdlScript::requiresReview).count();
+        text.append(reviewCount == 0
+                ? "所有增量脚本均已自动生成，可直接按顺序执行。\n\n"
+                : "注意：有 " + reviewCount + " 个脚本标记为需人工复核（requiresReview），"
+                        + "执行前必须由 DBA 评审，不能直接在生产执行。\n\n");
         for (DdlScript script : scripts) {
             text.append(fileName(script)).append("  ")
                     .append(script.description()).append("  ")
                     .append(script.fromVersion() == null ? "-" : script.fromVersion())
                     .append(" -> ").append(script.toVersion()).append("  ")
-                    .append(script.checksum()).append('\n');
+                    .append(script.checksum());
+            if (script.requiresReview()) {
+                text.append("  [需人工复核]");
+            }
+            text.append('\n');
         }
         return text.toString();
     }

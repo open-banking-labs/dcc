@@ -84,6 +84,33 @@ public class MySqlDialect implements SqlDialect {
                 + " VALUES LESS THAN (" + PartitionSql.literal(to) + "));";
     }
 
+    @Override
+    public boolean supportsPrimaryKeyAlteration() {
+        return true;
+    }
+
+    @Override
+    public String dropPrimaryKey(String qualifiedTable, String tableName) {
+        return "ALTER TABLE " + qualifiedTable + " DROP PRIMARY KEY;";
+    }
+
+    @Override
+    public String addPrimaryKey(String qualifiedTable, List<String> columns) {
+        return "ALTER TABLE " + qualifiedTable + " ADD PRIMARY KEY ("
+                + columns.stream().map(this::quote).reduce((left, right) -> left + ", " + right).orElse("") + ");";
+    }
+
+    @Override
+    public boolean supportsHashRepartition() {
+        return true;
+    }
+
+    @Override
+    public String repartitionHash(String qualifiedTable, String column, int partitions) {
+        return "ALTER TABLE " + qualifiedTable + " PARTITION BY HASH(" + quote(column) + ") PARTITIONS "
+                + partitions + ";";
+    }
+
     private static String partitionDefinitions(Partitioning partitioning) {
         List<String> definitions = new ArrayList<>();
         if (partitioning.type() == cn.org.openbanking.dcc.domain.materialize.PartitionType.RANGE) {

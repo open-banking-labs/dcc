@@ -3,6 +3,7 @@
 > 状态：v2 草案
 > 更新：2026-12-08
 > 工具名不带前缀，命名空间由 server 承担。所有工具与 REST 共用 `dcc-app` 的同一用例。
+> 工具由 `DccTool` bean 注册：新增工具只需在 `dcc-adapter-mcp` 增加一个 `@Component`，`McpToolRegistry` 自动收集并注册。
 
 ## 0. 设计规则
 

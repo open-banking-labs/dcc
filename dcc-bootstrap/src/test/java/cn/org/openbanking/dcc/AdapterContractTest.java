@@ -1,6 +1,6 @@
 package cn.org.openbanking.dcc;
 
-import cn.org.openbanking.dcc.adapter.mcp.DccTools;
+import cn.org.openbanking.dcc.adapter.mcp.McpToolRegistry;
 import cn.org.openbanking.dcc.client.ApplyResponse;
 import cn.org.openbanking.dcc.client.DriftResponse;
 import cn.org.openbanking.dcc.client.GenerateResponse;
@@ -42,7 +42,7 @@ class AdapterContractTest {
     private WebApplicationContext context;
 
     @Autowired
-    private DccTools tools;
+    private McpToolRegistry mcpTools;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -133,7 +133,8 @@ class AdapterContractTest {
                 .filter(hit -> hit.code().equals(seed.dictionary()))
                 .findFirst().orElseThrow();
 
-        Object raw = tools.search(seed.dictionary(), List.of("DICTIONARY"), 10);
+        Object raw = call("search", args("query", seed.dictionary(), "kinds", List.of("DICTIONARY"),
+                "limit", 10));
         assertThat(raw).isInstanceOf(SearchResponse.class);
         SearchResponse.SearchHit mcpHit = ((SearchResponse) raw).results().stream()
                 .filter(hit -> hit.code().equals(seed.dictionary()))
@@ -189,9 +190,9 @@ class AdapterContractTest {
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].version").value("1.0.0"));
 
-        Object extended = tools.apply("ENTITY", Map.of("code", seed.entity(),
+        Object extended = call("apply", args("kind", "ENTITY", "payload", Map.of("code", seed.entity(),
                         "addFields", List.of(field(seed.entity() + ".extra", extraDictionary, false, "INTERNAL"))),
-                "EXTEND", "feat: add optional extra field");
+                "mode", "EXTEND", "message", "feat: add optional extra field"));
         assertThat(extended).isInstanceOf(ApplyResponse.class);
 
         mvc.perform(get("/api/v1/entities/" + seed.entity() + "/versions"))
@@ -273,7 +274,8 @@ class AdapterContractTest {
         SearchResponse byLegacyQ = searchResponse(mvc.perform(get("/api/v1/search")
                         .param("q", seed.dictionary()).param("kinds", "DICTIONARY"))
                 .andExpect(status().isOk()).andReturn());
-        Object raw = tools.search(seed.dictionary(), List.of("DICTIONARY"), 10);
+        Object raw = call("search", args("query", seed.dictionary(), "kinds", List.of("DICTIONARY"),
+                "limit", 10));
         assertThat(raw).isInstanceOf(SearchResponse.class);
         SearchResponse byMcp = (SearchResponse) raw;
 
@@ -320,6 +322,20 @@ class AdapterContractTest {
                 .andExpect(jsonPath("$.code").value(code));
     }
 
+    private Object call(String tool, Map<String, Object> arguments) {
+        return mcpTools.find(tool).orElseThrow().call(arguments);
+    }
+
+    private static Map<String, Object> args(Object... pairs) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            if (pairs[i + 1] != null) {
+                out.put((String) pairs[i], pairs[i + 1]);
+            }
+        }
+        return out;
+    }
+
     private SearchResponse searchResponse(MvcResult result) throws Exception {
         return mapper.readValue(result.getResponse().getContentAsString(), SearchResponse.class);
     }
@@ -329,9 +345,9 @@ class AdapterContractTest {
         Seed seed = seedEntity();
         publish(seed.entity());
 
-        Object raw = tools.apply("ENTITY",
-                Map.of("code", seed.entity(), "removeFields", List.of(seed.optionalField())),
-                "EXTEND", "fix(customer): remove nickname");
+        Object raw = call("apply", args("kind", "ENTITY",
+                "payload", Map.of("code", seed.entity(), "removeFields", List.of(seed.optionalField())),
+                "mode", "EXTEND", "message", "fix(customer): remove nickname"));
         assertThat(raw).isInstanceOf(ApplyResponse.class);
         ApplyResponse result = (ApplyResponse) raw;
 
@@ -378,7 +394,8 @@ class AdapterContractTest {
         GenerateResponse restGenerated = mapper.readValue(rest.getResponse().getContentAsString(),
                 GenerateResponse.class);
 
-        Object raw = tools.generate(seed.entity(), "1.0.0", application, "TABLE", target, "DDL");
+        Object raw = call("generate", args("entityCode", seed.entity(), "entityVersion", "1.0.0",
+                "applicationCode", application, "targetKind", "TABLE", "targetName", target, "format", "DDL"));
         assertThat(raw).isInstanceOf(GenerateResponse.class);
         GenerateResponse mcpGenerated = (GenerateResponse) raw;
         assertThat(mcpGenerated.modelRef()).isEqualTo(restGenerated.modelRef());
@@ -394,7 +411,7 @@ class AdapterContractTest {
 
     @Test
     void exportAndExportStatusUseTheSameExportUseCase() throws Exception {
-        Object raw = tools.export("API_DOC", "MARKDOWN", null, null, null, null, null);
+        Object raw = call("export", args("type", "API_DOC", "format", "MARKDOWN"));
         assertThat(raw).isInstanceOf(Map.class);
         Map<?, ?> created = (Map<?, ?>) raw;
         String id = (String) created.get("id");
@@ -404,19 +421,20 @@ class AdapterContractTest {
         Map<?, ?> polled = Map.of();
         for (int attempt = 0; attempt < 100 && !status.equals("SUCCEEDED") && !status.equals("FAILED"); attempt++) {
             Thread.sleep(20);
-            polled = (Map<?, ?>) tools.exportStatus(id);
+            polled = (Map<?, ?>) call("export-status", args("id", id));
             status = (String) polled.get("status");
         }
         assertThat(status).isEqualTo("SUCCEEDED");
         assertThat(polled.get("fileName")).asString().endsWith("-api-doc.md");
 
-        Object invalid = tools.export("DDL", "SQL", null, null, "NOPE", null, null);
+        Object invalid = call("export", args("type", "DDL", "format", "SQL", "dialect", "NOPE"));
         assertThat(invalid).isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)
                 .extracting("code").isEqualTo("VALIDATION_FAILED");
-        Object baselineRejected = tools.export("API_DOC", "MARKDOWN", null, null, null, null, true);
+        Object baselineRejected = call("export", args("type", "API_DOC", "format", "MARKDOWN",
+                "baseline", true));
         assertThat(baselineRejected).isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)
                 .extracting("code").isEqualTo("VALIDATION_FAILED");
-        assertThat(tools.exportStatus(UUID.randomUUID().toString()))
+        assertThat(call("export-status", args("id", UUID.randomUUID().toString())))
                 .isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)
                 .extracting("code").isEqualTo("NOT_FOUND");
     }
@@ -450,7 +468,7 @@ class AdapterContractTest {
                 .andReturn();
         DriftResponse restBody = mapper.readValue(rest.getResponse().getContentAsString(), DriftResponse.class);
 
-        Object raw = tools.drift(application);
+        Object raw = call("drift", args("applicationCode", application));
         assertThat(raw).isInstanceOf(DriftResponse.class);
         assertThat(((DriftResponse) raw).findings()).isEqualTo(restBody.findings());
     }

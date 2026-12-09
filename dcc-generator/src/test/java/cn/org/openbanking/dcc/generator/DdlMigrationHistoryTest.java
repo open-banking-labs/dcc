@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc.generator;
 
 import cn.org.openbanking.dcc.app.IdGenerator;
+import cn.org.openbanking.dcc.app.ddl.DdlScriptRenderer;
 import cn.org.openbanking.dcc.app.ddl.DdlScriptUseCase;
 import cn.org.openbanking.dcc.app.export.ExportSource;
 import cn.org.openbanking.dcc.app.export.RenderedExport;
@@ -235,25 +236,50 @@ class DdlMigrationHistoryTest {
     }
 
     @Test
-    void primaryKeyChangeIsRejectedAsManualMigration() {
-        LogicalEntity v1 = version("1.1.0", false);
-        LogicalEntity v2 = version("1.2.0", true);
-        Materialization before = Materialization.restore(UUID.randomUUID(), ENTITY, SemVer.parse("1.1.0"),
-                APPLICATION, TargetKind.TABLE, TARGET, mapped("1.1.0", false), List.of());
-        List<FieldMapping> afterMappings = new ArrayList<>(mapped("1.2.0", true));
-        afterMappings.set(0, FieldMapping.of(new Code("customer.id"), "renamed_id", null, null, null,
-                Masking.NONE, false));
-        Materialization after = Materialization.restore(UUID.randomUUID(), ENTITY, SemVer.parse("1.2.0"),
-                APPLICATION, TargetKind.TABLE, TARGET, afterMappings, List.of());
-        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry,
-                dictionaries);
+    void postgresRendersPrimaryKeyReplacementBeforeDroppingTheOldColumn() {
+        PrimaryKeyChange change = primaryKeyChange();
 
-        ValidationFailedException error = catchThrowableOfType(
-                () -> renderer.renderAlter(v1, before, v2, after, "POSTGRESQL"), ValidationFailedException.class);
+        DdlScriptRenderer.Rendered rendered = renderer().renderAlter(change.from(), change.before(), change.to(),
+                change.after(), "POSTGRESQL");
 
-        assertThat(error).isNotNull();
-        assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
-        assertThat(error.getMessage()).contains("manual migration");
+        String sql = rendered.script();
+        assertThat(rendered.requiresReview()).isFalse();
+        assertThat(sql).contains(
+                "ALTER TABLE \"crm\".\"customer\" DROP CONSTRAINT IF EXISTS \"customer_pkey\";",
+                "ALTER TABLE \"crm\".\"customer\" ADD COLUMN \"code\" varchar(64) NOT NULL",
+                "ALTER TABLE \"crm\".\"customer\" DROP COLUMN \"id\";",
+                "ALTER TABLE \"crm\".\"customer\" ADD PRIMARY KEY (\"code\");");
+        assertThat(sql.indexOf("DROP CONSTRAINT")).isLessThan(sql.indexOf("ADD COLUMN"));
+        assertThat(sql.indexOf("DROP COLUMN")).isLessThan(sql.indexOf("ADD PRIMARY KEY"));
+    }
+
+    @Test
+    void mysqlRendersPrimaryKeyReplacementWithDropAndAddPrimaryKey() {
+        PrimaryKeyChange change = primaryKeyChange();
+
+        String sql = renderer().renderAlter(change.from(), change.before(), change.to(), change.after(), "MYSQL")
+                .script();
+
+        assertThat(sql).contains(
+                "ALTER TABLE `crm`.`customer` DROP PRIMARY KEY;",
+                "ALTER TABLE `crm`.`customer` ADD COLUMN `code` varchar(64) NOT NULL",
+                "ALTER TABLE `crm`.`customer` DROP COLUMN `id`;",
+                "ALTER TABLE `crm`.`customer` ADD PRIMARY KEY (`code`);");
+        assertThat(sql.indexOf("DROP PRIMARY KEY")).isLessThan(sql.indexOf("ADD PRIMARY KEY"));
+    }
+
+    @Test
+    void unsupportedDialectFallsBackToAPrimaryKeyReviewPlan() {
+        PrimaryKeyChange change = primaryKeyChange();
+        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(),
+                new DialectRegistry(List.of(new FakeDialect())), dictionaries);
+
+        DdlScriptRenderer.Rendered rendered = renderer.renderAlter(change.from(), change.before(), change.to(),
+                change.after(), "FAKE");
+
+        assertThat(rendered.requiresReview()).isTrue();
+        assertThat(rendered.script()).contains("-- requires-review: 主键变化需人工迁移", "方言：FAKE",
+                "旧主键：([id]) -> 新主键：([code])", "建议步骤");
     }
 
     @Test
@@ -310,46 +336,102 @@ class DdlMigrationHistoryTest {
     }
 
     @Test
-    void hashPartitionCountChangeRequiresManualMigration() {
+    void mysqlRebuildsHashPartitionsInPlaceWithABackupWarning() {
         LogicalEntity v1 = version("1.1.0", false);
         LogicalEntity v2 = version("1.2.0", false);
         Materialization before = restored(v1.version(), "1.1.0",
                 new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 4)));
         Materialization after = restored(v2.version(), "1.2.0",
                 new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 8)));
-        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry,
-                dictionaries);
 
-        ValidationFailedException error = catchThrowableOfType(
-                () -> renderer.renderAlter(v1, before, v2, after, "POSTGRESQL"), ValidationFailedException.class);
+        DdlScriptRenderer.Rendered rendered = renderer().renderAlter(v1, before, v2, after, "MYSQL");
 
-        assertThat(error).isNotNull();
-        assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
-        assertThat(error.getMessage()).contains("需人工迁移");
+        assertThat(rendered.requiresReview()).isFalse();
+        assertThat(rendered.script()).contains(
+                "ALTER TABLE `crm`.`customer` PARTITION BY HASH(`id`) PARTITIONS 8;",
+                "会重建分区", "停机窗口");
+    }
+
+    @Test
+    void postgresHashPartitionChangeProducesAReviewPlanWithoutDangerousDdl() {
+        LogicalEntity v1 = version("1.1.0", false);
+        LogicalEntity v2 = version("1.2.0", false);
+        Materialization before = restored(v1.version(), "1.1.0",
+                new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 4)));
+        Materialization after = restored(v2.version(), "1.2.0",
+                new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 8)));
+
+        DdlScriptRenderer.Rendered rendered = renderer().renderAlter(v1, before, v2, after, "POSTGRESQL");
+
+        assertThat(rendered.requiresReview()).isTrue();
+        assertThat(rendered.script()).contains("-- requires-review: HASH 分区数变化 4 -> 8",
+                "不支持原地 HASH 重分区", "建议步骤", "PARTITIONS 8")
+                .doesNotContain("ALTER TABLE");
+    }
+
+    @Test
+    void shrinkingShardsProducesAReviewPlanWithCreateAndInsertSelect() {
+        LogicalEntity v1 = version("1.1.0", false);
+        LogicalEntity v2 = version("1.2.0", false);
+        Materialization before = restored(v1.version(), "1.1.0", sharded(2, 2));
+        Materialization after = restored(v2.version(), "1.2.0", sharded(1, 1));
+
+        DdlScriptRenderer.Rendered rendered = renderer().renderAlter(v1, before, v2, after, "POSTGRESQL");
+
+        assertThat(rendered.requiresReview()).isTrue();
+        assertThat(rendered.script())
+                .contains("-- shrink_plan: 分片缩减 2x2 -> 1x1",
+                        "CREATE TABLE \"crm_0\".\"customer_0_0\"",
+                        "INSERT INTO \"crm_0\".\"customer_0_0\" (\"id\", \"mobile\", \"legacy\")",
+                        "SELECT \"id\", \"mobile\", \"legacy\" FROM \"crm_0\".\"customer_0_1\";",
+                        "FROM \"crm_1\".\"customer_1_1\";",
+                        "已是新布局的一部分，无需自复制", "双写", "DROP TABLE")
+                .doesNotContain("ALTER TABLE");
+        assertThat(count(rendered.script(), "INSERT INTO")).isEqualTo(3);
+        assertThat(rendered.script()).doesNotContain(
+                "SELECT \"id\", \"mobile\", \"legacy\" FROM \"crm_0\".\"customer_0_0\";");
+    }
+
+    @Test
+    void requiresReviewPropagatesToTheStoredScriptAndExportReadme() throws Exception {
+        LogicalEntity v1 = version("1.1.0", false);
+        LogicalEntity v2 = version("1.2.0", false);
+        Materialization before = restored(v1.version(), "1.1.0",
+                new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 4)));
+        Materialization after = restored(v2.version(), "1.2.0",
+                new TablePlacement(null, Partitioning.hash(ENTITY_FIELD, 8)));
+
+        DdlScript stored = scriptUseCase().recordUpgrade(v1, before, v2, after, "POSTGRESQL");
+
+        assertThat(stored.requiresReview()).isTrue();
+        assertThat(stored.description()).contains("需人工复核");
+        RenderedExport zip = new DdlSqlHandler(dialectRegistry, GeneratorFixture.generator())
+                .render(new ExportSource(ExportScope.tenant(), List.of(), List.of(), List.of(), List.of(),
+                        List.of(), List.of(stored)), "POSTGRESQL");
+        Map<String, String> entries = unzip(zip.bytes());
+        assertThat(entries).containsKey("V001__alter_customer.sql");
+        assertThat(entries.get("README.txt"))
+                .contains("V001__alter_customer.sql", "[需人工复核]", "requiresReview");
+        assertThat(entries.get("V001__alter_customer.sql")).contains("-- requires-review: HASH 分区数变化");
     }
 
     @Test
     void unsupportedPlacementChangesRequireManualMigration() {
         LogicalEntity v1 = version("1.1.0", false);
         LogicalEntity v2 = version("1.2.0", false);
-        DdlScriptRendererImpl renderer = new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry,
-                dictionaries);
+        DdlScriptRendererImpl renderer = renderer();
         Materialization before = restored(v1.version(), "1.1.0", sharded(2, 2));
-
-        Materialization fewerShards = restored(v2.version(), "1.2.0", sharded(1, 2));
         Materialization renamed = restored(v2.version(), "1.2.0",
                 new TablePlacement(new Sharding(2, 2, ENTITY_FIELD, "t_{db}_{table}"), null));
         Materialization oracleRange = restored(v2.version(), "1.2.0",
                 new TablePlacement(null, Partitioning.range(ENTITY_FIELD, "100", List.of("100"))));
 
-        for (Materialization after : List.of(fewerShards, renamed)) {
-            ValidationFailedException error = catchThrowableOfType(
-                    () -> renderer.renderAlter(v1, before, v2, after, "POSTGRESQL"),
-                    ValidationFailedException.class);
-            assertThat(error).isNotNull();
-            assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
-            assertThat(error.getMessage()).contains("需人工迁移");
-        }
+        ValidationFailedException error = catchThrowableOfType(
+                () -> renderer.renderAlter(v1, before, v2, renamed, "POSTGRESQL"),
+                ValidationFailedException.class);
+        assertThat(error).isNotNull();
+        assertThat(error.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(error.getMessage()).contains("需人工迁移");
         assertThat(catchThrowableOfType(() -> renderer.renderCreate(v2, oracleRange, "ORACLE"),
                 ValidationFailedException.class)).isNotNull();
     }
@@ -388,6 +470,42 @@ class DdlMigrationHistoryTest {
 
     private static TablePlacement sharded(int databases, int tables) {
         return new TablePlacement(new Sharding(databases, tables, ENTITY_FIELD), null);
+    }
+
+    private DdlScriptRendererImpl renderer() {
+        return new DdlScriptRendererImpl(GeneratorFixture.generator(), dialectRegistry, dictionaries);
+    }
+
+    private PrimaryKeyChange primaryKeyChange() {
+        LogicalEntity v1 = version("1.1.0", false);
+        LogicalEntity v2 = codeIdentityVersion("1.2.0");
+        List<FieldMapping> beforeMappings = List.of(
+                FieldMapping.of(new Code("customer.id"), "id", null, null, null, Masking.NONE, false),
+                FieldMapping.of(new Code("customer.mobile"), "mobile", 32, null, null, Masking.PARTIAL, false));
+        List<FieldMapping> afterMappings = List.of(
+                FieldMapping.of(new Code("customer.code"), "code", null, null, null, Masking.NONE, false),
+                FieldMapping.of(new Code("customer.mobile"), "mobile", 32, null, null, Masking.PARTIAL, false));
+        Materialization before = Materialization.restore(UUID.randomUUID(), ENTITY, SemVer.parse("1.1.0"),
+                APPLICATION, TargetKind.TABLE, TARGET, beforeMappings, List.of());
+        Materialization after = Materialization.restore(UUID.randomUUID(), ENTITY, SemVer.parse("1.2.0"),
+                APPLICATION, TargetKind.TABLE, TARGET, afterMappings, List.of());
+        return new PrimaryKeyChange(v1, before, v2, after);
+    }
+
+    private LogicalEntity codeIdentityVersion(String version) {
+        DictionaryItem text = dictionaries.require(new Code("basic.text"));
+        DictionaryItem mobile = dictionaries.require(new Code("phone.mobile"));
+        List<LogicalField> fields = List.of(
+                LogicalField.dictionary(new Code("customer.code"), "code", text.code(), true,
+                        null, null, null, true, Sensitivity.PUBLIC, "code", dictionaryReferences(text)),
+                LogicalField.dictionary(new Code("customer.mobile"), "mobile", mobile.code(), true,
+                        32, null, null, false, Sensitivity.CONFIDENTIAL, "mobile",
+                        dictionaryReferences(mobile)));
+        return publish(ENTITY, version, fields, entities);
+    }
+
+    private record PrimaryKeyChange(LogicalEntity from, Materialization before, LogicalEntity to,
+                                    Materialization after) {
     }
 
     private Materialization restored(SemVer entityVersion, String versionText, TablePlacement placement) {
