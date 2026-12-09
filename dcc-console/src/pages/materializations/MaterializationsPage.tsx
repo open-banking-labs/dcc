@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from '../../api/endpoints'
 import type { FieldView, FieldMappingRequest, MapRequest, MapResponse, MaterializationEntry, PlacementRequest } from '../../api/types'
@@ -9,7 +9,8 @@ import { useAsyncData } from '../../hooks/useAsyncData'
 
 const TARGET_KINDS = ['TABLE', 'API', 'MESSAGE']
 const MASKINGS = ['NONE', 'PARTIAL', 'FULL', 'HASH']
-const PARTITION_TYPES = ['NONE', 'HASH', 'RANGE', 'LIST'] as const
+const PARTITION_TYPES = ['HASH', 'RANGE', 'LIST'] as const
+type PartitionType = (typeof PARTITION_TYPES)[number]
 
 interface MappingRow {
   fieldCode: string
@@ -31,12 +32,13 @@ const EMPTY_FORM = {
   applicationCode: '',
   targetKind: 'TABLE',
   targetName: '',
-  placementEnabled: false,
+  shardingEnabled: false,
+  partitioningEnabled: false,
   databaseCount: '1',
   tableCountPerDatabase: '1',
   shardKey: '',
-  namePattern: '',
-  partitionType: 'NONE' as (typeof PARTITION_TYPES)[number],
+  namePattern: '{base}_{db}_{table}',
+  partitionType: 'HASH' as PartitionType,
   partitionKey: '',
   partitionCount: '4',
   interval: '',
@@ -50,35 +52,64 @@ function optionalNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function buildPlacement(form: typeof EMPTY_FORM): PlacementRequest | null {
-  const sharding = form.shardKey.trim()
-    ? {
-        databaseCount: Number(form.databaseCount),
-        tableCountPerDatabase: Number(form.tableCountPerDatabase),
-        keyField: form.shardKey.trim(),
-        namePattern: form.namePattern.trim() || undefined,
-      }
-    : null
-  const partitioning = form.partitionType === 'NONE' ? null : {
-    keyField: form.partitionKey.trim() || form.shardKey.trim(),
-    type: form.partitionType,
-    count: optionalNumber(form.partitionCount) ?? undefined,
-    interval: form.interval.trim() || undefined,
-    values: form.values.split(',').map((value) => value.trim()).filter(Boolean),
+function positiveInteger(value: string): number | null {
+  if (!/^\d+$/.test(value.trim())) return null
+  const parsed = Number(value)
+  return parsed > 0 ? parsed : null
+}
+
+function validatePlacement(form: typeof EMPTY_FORM): string | null {
+  if (form.shardingEnabled) {
+    if (positiveInteger(form.databaseCount) === null) return '启用分库分表时，库数必须为正整数'
+    if (positiveInteger(form.tableCountPerDatabase) === null) return '启用分库分表时，每库表数必须为正整数'
+    if (!form.shardKey.trim()) return '启用分库分表时，分片键必填'
   }
+  if (form.partitioningEnabled) {
+    if (!form.partitionKey.trim()) return '启用分区时，分区键必填'
+    if (form.partitionType === 'HASH' && positiveInteger(form.partitionCount) === null) {
+      return 'HASH 分区数量必须为正整数'
+    }
+    if (form.partitionType === 'RANGE' && !form.interval.trim()) return 'RANGE 分区区间必填'
+    if (form.partitionType === 'LIST' && !form.values.split(',').some((value) => value.trim())) {
+      return 'LIST 分区值列表必填'
+    }
+  }
+  return null
+}
+
+function buildPlacement(form: typeof EMPTY_FORM): PlacementRequest | null {
+  const sharding = form.shardingEnabled ? {
+    databaseCount: Number(form.databaseCount),
+    tableCountPerDatabase: Number(form.tableCountPerDatabase),
+    keyField: form.shardKey.trim(),
+    namePattern: form.namePattern.trim() || undefined,
+  } : null
+  const partitioning = form.partitioningEnabled ? {
+    keyField: form.partitionKey.trim(),
+    type: form.partitionType,
+    count: form.partitionType === 'HASH' ? Number(form.partitionCount) : undefined,
+    interval: form.partitionType === 'RANGE' ? form.interval.trim() : undefined,
+    values: form.partitionType === 'LIST'
+      ? form.values.split(',').map((value) => value.trim()).filter(Boolean)
+      : undefined,
+  } : null
   return sharding || partitioning ? { sharding, partitioning } : null
 }
 
 function placementLabel(placement?: PlacementRequest | null): string {
-  if (!placement) return '—'
   const parts: string[] = []
-  if (placement.sharding) {
-    parts.push(`${placement.sharding.databaseCount}×${placement.sharding.tableCountPerDatabase} @${placement.sharding.keyField}`)
+  if (placement?.sharding) {
+    const shard = placement.sharding
+    parts.push(`分片：${shard.databaseCount}×${shard.tableCountPerDatabase}`)
   }
-  if (placement.partitioning) {
-    parts.push(`${placement.partitioning.type}@${placement.partitioning.keyField}`)
+  if (placement?.partitioning) {
+    const partition = placement.partitioning
+    const detail = partition.type === 'HASH' && partition.count ? ` ${partition.count}`
+      : partition.type === 'RANGE' && partition.interval ? ` ${partition.interval}`
+        : partition.type === 'LIST' && partition.values?.length ? ` ${partition.values.join(',')}` : ''
+    parts.push(`分区：${partition.type}${detail}`)
   }
-  return parts.join(' / ')
+  return parts.join(' / ') || '—'
 }
 
 export default function MaterializationsPage() {
@@ -89,6 +120,9 @@ export default function MaterializationsPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [fieldOptions, setFieldOptions] = useState<FieldView[]>([])
   const [result, setResult] = useState<MapResponse | null>(null)
+  const [placementSummary, setPlacementSummary] = useState('—')
+  const [placementError, setPlacementError] = useState<string | null>(null)
+  const placementRef = useRef<HTMLDetailsElement>(null)
   const [error, setError] = useState<unknown>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -104,14 +138,18 @@ export default function MaterializationsPage() {
     materializations.reload()
   }
 
-  const update = <K extends keyof typeof EMPTY_FORM>(key: K, value: (typeof EMPTY_FORM)[K]) =>
+  const update = <K extends keyof typeof EMPTY_FORM>(key: K, value: (typeof EMPTY_FORM)[K]) => {
+    setPlacementError(null)
     setForm((current) => ({ ...current, [key]: value }))
+  }
 
-  const updateRow = (index: number, key: keyof MappingRow, value: string | boolean) =>
+  const updateRow = (index: number, key: keyof MappingRow, value: string | boolean) => {
+    setPlacementError(null)
     setForm((current) => ({
       ...current,
       mappings: current.mappings.map((row, i) => i === index ? { ...row, [key]: value } : row),
     }))
+  }
 
   const loadFields = () => {
     setError(null)
@@ -122,9 +160,16 @@ export default function MaterializationsPage() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    const invalid = validatePlacement(form)
+    if (invalid) {
+      setPlacementError(invalid)
+      placementRef.current?.setAttribute('open', '')
+      return
+    }
     setSubmitting(true)
     setError(null)
     setResult(null)
+    const placement = buildPlacement(form)
     const payload: MapRequest = {
       entityCode: form.entityCode.trim(),
       entityVersion: form.entityVersion.trim(),
@@ -140,8 +185,9 @@ export default function MaterializationsPage() {
         masking: row.masking,
         nullable: row.nullable,
       })),
-      placement: form.placementEnabled ? buildPlacement(form) : null,
+      placement,
     }
+    setPlacementSummary(placementLabel(placement))
     api.materialize(payload)
       .then((response) => {
         setResult(response)
@@ -211,52 +257,70 @@ export default function MaterializationsPage() {
               <TextInput required value={form.targetName} onChange={(e) => update('targetName', e.target.value)} placeholder="customer" className="font-mono" />
             </Field>
 
-            <div className="rounded border border-border bg-muted/30 p-2 space-y-2">
-              <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                <input type="checkbox" checked={form.placementEnabled}
-                  onChange={(e) => update('placementEnabled', e.target.checked)} className="accent-primary" />
-                可选：分库分表 / 原生分区
-              </label>
-              {form.placementEnabled && (
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Field label="库数">
-                    <TextInput value={form.databaseCount} onChange={(e) => update('databaseCount', e.target.value)} inputMode="numeric" />
-                  </Field>
-                  <Field label="每库表数">
-                    <TextInput value={form.tableCountPerDatabase} onChange={(e) => update('tableCountPerDatabase', e.target.value)} inputMode="numeric" />
-                  </Field>
-                  <Field label="分片键">
-                    <TextInput value={form.shardKey} onChange={(e) => update('shardKey', e.target.value)} placeholder="customer.id" className="font-mono" />
-                  </Field>
-                  <Field label="命名模式">
-                    <TextInput value={form.namePattern} onChange={(e) => update('namePattern', e.target.value)} placeholder="{base}_{db}_{table}" className="font-mono" />
-                  </Field>
-                  <Field label="分区类型">
-                    <SelectInput value={form.partitionType} onChange={(e) => update('partitionType', e.target.value as (typeof PARTITION_TYPES)[number])}>
-                      {PARTITION_TYPES.map((value) => <option key={value} value={value}>{value}</option>)}
-                    </SelectInput>
-                  </Field>
-                  <Field label="分区键">
-                    <TextInput value={form.partitionKey} onChange={(e) => update('partitionKey', e.target.value)} placeholder="留空同分片键" className="font-mono" />
-                  </Field>
-                  {form.partitionType === 'HASH' && (
-                    <Field label="HASH 分区数">
-                      <TextInput value={form.partitionCount} onChange={(e) => update('partitionCount', e.target.value)} inputMode="numeric" />
-                    </Field>
-                  )}
-                  {form.partitionType === 'RANGE' && (
-                    <Field label="区间 / 边界">
-                      <TextInput value={form.interval} onChange={(e) => update('interval', e.target.value)} placeholder="1 MONTH 或 100" className="font-mono" />
-                    </Field>
-                  )}
-                  {form.partitionType === 'LIST' && (
-                    <Field label="LIST 值（逗号分隔）">
-                      <TextInput value={form.values} onChange={(e) => update('values', e.target.value)} placeholder="A,B,C" className="font-mono" />
-                    </Field>
-                  )}
+            <details ref={placementRef} className="rounded border border-border bg-muted/30 p-2" data-testid="placement-section">
+              <summary className="cursor-pointer text-[11px] font-medium text-muted-foreground">
+                分库分表 / 分区（可选）
+              </summary>
+              <div className="mt-2 space-y-2">
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                    <input type="checkbox" checked={form.shardingEnabled}
+                      onChange={(e) => update('shardingEnabled', e.target.checked)} className="accent-primary" />
+                    启用分库分表
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                    <input type="checkbox" checked={form.partitioningEnabled}
+                      onChange={(e) => update('partitioningEnabled', e.target.checked)} className="accent-primary" />
+                    启用分区
+                  </label>
                 </div>
-              )}
-            </div>
+                {form.shardingEnabled && (
+                  <div className="grid grid-cols-2 gap-1.5 rounded border border-border/70 p-2">
+                    <Field label="库数">
+                      <TextInput value={form.databaseCount} onChange={(e) => update('databaseCount', e.target.value)} inputMode="numeric" />
+                    </Field>
+                    <Field label="每库表数">
+                      <TextInput value={form.tableCountPerDatabase} onChange={(e) => update('tableCountPerDatabase', e.target.value)} inputMode="numeric" />
+                    </Field>
+                    <Field label="分片键">
+                      <TextInput value={form.shardKey} onChange={(e) => update('shardKey', e.target.value)} placeholder="实体字段 code，如 customer.id" className="font-mono" />
+                    </Field>
+                    <Field label="命名模式">
+                      <TextInput value={form.namePattern} onChange={(e) => update('namePattern', e.target.value)} className="font-mono" />
+                    </Field>
+                  </div>
+                )}
+                {form.partitioningEnabled && (
+                  <div className="grid grid-cols-2 gap-1.5 rounded border border-border/70 p-2">
+                    <Field label="分区键">
+                      <TextInput value={form.partitionKey} onChange={(e) => update('partitionKey', e.target.value)} placeholder="实体字段 code，如 customer.id" className="font-mono" />
+                    </Field>
+                    <Field label="分区类型">
+                      <SelectInput aria-label="分区类型" value={form.partitionType}
+                        onChange={(e) => update('partitionType', e.target.value as PartitionType)}>
+                        {PARTITION_TYPES.map((value) => <option key={value} value={value}>{value}</option>)}
+                      </SelectInput>
+                    </Field>
+                    {form.partitionType === 'HASH' && (
+                      <Field label="分区数量">
+                        <TextInput value={form.partitionCount} onChange={(e) => update('partitionCount', e.target.value)} inputMode="numeric" />
+                      </Field>
+                    )}
+                    {form.partitionType === 'RANGE' && (
+                      <Field label="区间 / 边界">
+                        <TextInput value={form.interval} onChange={(e) => update('interval', e.target.value)} placeholder="1 MONTH 或 100" className="font-mono" />
+                      </Field>
+                    )}
+                    {form.partitionType === 'LIST' && (
+                      <Field label="LIST 值（逗号分隔）">
+                        <TextInput value={form.values} onChange={(e) => update('values', e.target.value)} placeholder="A,B,C" className="font-mono" />
+                      </Field>
+                    )}
+                  </div>
+                )}
+                {placementError && <p role="alert" className="text-[11px] text-destructive">{placementError}</p>}
+              </div>
+            </details>
 
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -319,6 +383,9 @@ export default function MaterializationsPage() {
             <div className="mt-3 space-y-2">
               <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
                 materializationId: <span className="font-mono">{result.materializationId}</span>
+              </div>
+              <div className="text-[11px] text-muted-foreground">
+                Placement：<span className="font-mono" data-testid="placement-summary">{placementSummary}</span>
               </div>
               {result.artifacts.length ? (
                 <DataTable columns={artifactColumns} rows={result.artifacts} rowKey={(item) => item.ref} />

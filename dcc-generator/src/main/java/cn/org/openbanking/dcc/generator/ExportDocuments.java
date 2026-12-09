@@ -1,16 +1,16 @@
 package cn.org.openbanking.dcc.generator;
 
+import cn.org.openbanking.dcc.app.export.ExportSource.DictionaryRow;
 import cn.org.openbanking.dcc.app.export.RenderedExport;
+import cn.org.openbanking.dcc.app.export.ExportSource;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.catalog.EnumValue;
 import cn.org.openbanking.dcc.domain.export.ExportScope;
-import cn.org.openbanking.dcc.app.export.ExportSource.DictionaryRow;
 import cn.org.openbanking.dcc.generator.ExportViews.ApiView;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableRow;
@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /** Office renderers: one Word table per API and one Excel sheet for the tenant dictionary. */
@@ -27,11 +28,14 @@ final class ExportDocuments {
     private static final List<String> DICTIONARY_HEADERS = List.of("分组/域", "code", "名称", "类型", "长度", "精度",
             "小数", "必填", "枚举", "正则", "敏感级别", "状态", "被引用次数");
 
-    private ExportDocuments() {
+    private final OfficeDocumentFactory factory;
+
+    ExportDocuments(OfficeDocumentFactory factory) {
+        this.factory = Objects.requireNonNull(factory, "factory");
     }
 
-    static RenderedExport apiDoc(List<ApiView> apis, ExportScope scope) {
-        try (XWPFDocument document = new XWPFDocument()) {
+    RenderedExport apiDoc(List<ApiView> apis, ExportScope scope) {
+        try (XWPFDocument document = factory.newDocument()) {
             paragraph(document, "API 文档");
             paragraph(document, "生成时间：" + Instant.now());
             paragraph(document, "范围：" + scope.description());
@@ -51,8 +55,8 @@ final class ExportDocuments {
         }
     }
 
-    static RenderedExport dictionary(List<DictionaryRow> rows) {
-        try (Workbook workbook = new XSSFWorkbook()) {
+    RenderedExport dictionary(List<DictionaryRow> rows) {
+        try (Workbook workbook = factory.newWorkbook()) {
             Sheet sheet = workbook.createSheet("数据字典");
             Row header = sheet.createRow(0);
             for (int column = 0; column < DICTIONARY_HEADERS.size(); column++) {

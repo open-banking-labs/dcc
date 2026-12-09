@@ -46,9 +46,10 @@ class ExportRendererAdapterTest {
     void setUp() {
         DialectRegistry dialects = new DialectRegistry(List.of(new PostgreSqlDialect(), new MySqlDialect(),
                 new OracleDialect(), new TiDbDialect(), new OceanBaseDialect()));
+        OfficeDocumentFactory documents = new PoiOfficeDocumentFactory();
         List<ExportHandler> builtIn = List.of(
-                new ApiDocMarkdownHandler(), new ApiDocHtmlHandler(), new ApiDocDocxHandler(),
-                new DictionaryXlsxHandler(), new DdlSqlHandler(dialects, GeneratorFixture.generator()));
+                new ApiDocMarkdownHandler(), new ApiDocHtmlHandler(), new ApiDocDocxHandler(documents),
+                new DictionaryXlsxHandler(documents), new DdlSqlHandler(dialects, GeneratorFixture.generator()));
         handlers = new ExportHandlerRegistry(builtIn);
     }
 

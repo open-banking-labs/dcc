@@ -22,6 +22,9 @@ import java.util.Optional;
 public record GenerationInput(LogicalEntity entity, Materialization materialization,
                               Map<Code, DictionaryItem> dictionaries) {
 
+    private static final JavaTypeStrategy DEFAULT_JAVA_TYPES = new DefaultJavaTypeStrategy();
+    private static final OpenApiTypeStrategy DEFAULT_OPEN_API_TYPES = new DefaultOpenApiTypeStrategy();
+
     public GenerationInput {
         Objects.requireNonNull(entity, "entity");
         Objects.requireNonNull(materialization, "materialization");
@@ -66,6 +69,13 @@ public record GenerationInput(LogicalEntity entity, Materialization materializat
 
     /** Mapped fields in entity declaration order, with target-side widening applied. */
     public List<ArtifactField> fields() {
+        return fields(DEFAULT_JAVA_TYPES, DEFAULT_OPEN_API_TYPES);
+    }
+
+    /** Same fields with target-language types resolved through injectable strategies. */
+    public List<ArtifactField> fields(JavaTypeStrategy javaTypes, OpenApiTypeStrategy openApiTypes) {
+        Objects.requireNonNull(javaTypes, "javaTypes");
+        Objects.requireNonNull(openApiTypes, "openApiTypes");
         Map<String, FieldMapping> byFieldCode = new LinkedHashMap<>();
         for (FieldMapping mapping : materialization.fieldMappings()) {
             byFieldCode.put(mapping.fieldCode().value(), mapping);
@@ -93,8 +103,8 @@ public record GenerationInput(LogicalEntity entity, Materialization materializat
                     scale, field.required(), mapping.allowsNull(field), field.identity(),
                     dictionary == null ? null : dictionary.pattern(),
                     dictionary == null ? List.of() : dictionary.enumValues(),
-                    TypeMapping.sql(type, length, precision, scale), TypeMapping.java(type),
-                    TypeMapping.openApi(type), TypeMapping.openApiFormat(type)));
+                    TypeMapping.sql(type, length, precision, scale), javaTypes.type(type),
+                    openApiTypes.type(type), openApiTypes.format(type)));
         }
         return List.copyOf(resolved);
     }

@@ -11,6 +11,12 @@ import org.springframework.stereotype.Component;
 @Component
 public final class ApiDocDocxHandler implements ExportHandler {
 
+    private final ExportDocuments documents;
+
+    public ApiDocDocxHandler(OfficeDocumentFactory factory) {
+        this.documents = new ExportDocuments(factory);
+    }
+
     @Override
     public ExportType type() {
         return ExportType.API_DOC;
@@ -23,6 +29,6 @@ public final class ApiDocDocxHandler implements ExportHandler {
 
     @Override
     public RenderedExport render(ExportSource source, String dialectCode) {
-        return ExportDocuments.apiDoc(ExportViews.apiViews(source), source.scope());
+        return documents.apiDoc(ExportViews.apiViews(source), source.scope());
     }
 }

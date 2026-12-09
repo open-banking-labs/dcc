@@ -9,6 +9,8 @@ public final class TypeMapping {
 
     /** Historical SQL output; dialect-aware callers use SqlDialect.columnType directly. */
     private static final SqlDialect DEFAULT_SQL_DIALECT = new PostgreSqlDialect();
+    private static final JavaTypeStrategy DEFAULT_JAVA_TYPES = new DefaultJavaTypeStrategy();
+    private static final OpenApiTypeStrategy DEFAULT_OPEN_API_TYPES = new DefaultOpenApiTypeStrategy();
 
     private TypeMapping() {
     }
@@ -29,20 +31,7 @@ public final class TypeMapping {
 
     /** Java type; non-java.lang types are fully qualified so the record needs no imports. */
     public static String java(DataType type) {
-        if (type == null) {
-            return "String";
-        }
-        return switch (type) {
-            case STRING, ENUM -> "String";
-            case INTEGER -> "Integer";
-            case LONG -> "Long";
-            case DECIMAL -> "java.math.BigDecimal";
-            case BOOLEAN -> "Boolean";
-            case DATE -> "java.time.LocalDate";
-            case DATETIME -> "java.time.Instant";
-            case UUID -> "java.util.UUID";
-            case JSON -> "java.util.Map<String, Object>";
-        };
+        return DEFAULT_JAVA_TYPES.type(type);
     }
 
     public static String javaType(DataType type) {
@@ -51,16 +40,7 @@ public final class TypeMapping {
 
     /** OpenAPI 3.1 JSON Schema primitive type. */
     public static String openApi(DataType type) {
-        if (type == null) {
-            return "string";
-        }
-        return switch (type) {
-            case STRING, UUID, DATE, DATETIME, ENUM -> "string";
-            case INTEGER, LONG -> "integer";
-            case DECIMAL -> "number";
-            case BOOLEAN -> "boolean";
-            case JSON -> "object";
-        };
+        return DEFAULT_OPEN_API_TYPES.type(type);
     }
 
     public static String openApiType(DataType type) {
@@ -69,16 +49,6 @@ public final class TypeMapping {
 
     /** Optional JSON Schema format; null when the type has no standard format. */
     public static String openApiFormat(DataType type) {
-        if (type == null) {
-            return null;
-        }
-        return switch (type) {
-            case UUID -> "uuid";
-            case DATE -> "date";
-            case DATETIME -> "date-time";
-            case INTEGER -> "int32";
-            case LONG -> "int64";
-            default -> null;
-        };
+        return DEFAULT_OPEN_API_TYPES.format(type);
     }
 }

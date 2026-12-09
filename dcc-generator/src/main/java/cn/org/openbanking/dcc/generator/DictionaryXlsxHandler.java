@@ -11,6 +11,12 @@ import org.springframework.stereotype.Component;
 @Component
 public final class DictionaryXlsxHandler implements ExportHandler {
 
+    private final ExportDocuments documents;
+
+    public DictionaryXlsxHandler(OfficeDocumentFactory factory) {
+        this.documents = new ExportDocuments(factory);
+    }
+
     @Override
     public ExportType type() {
         return ExportType.DICTIONARY;
@@ -23,6 +29,6 @@ public final class DictionaryXlsxHandler implements ExportHandler {
 
     @Override
     public RenderedExport render(ExportSource source, String dialectCode) {
-        return ExportDocuments.dictionary(source.dictionaries());
+        return documents.dictionary(source.dictionaries());
     }
 }

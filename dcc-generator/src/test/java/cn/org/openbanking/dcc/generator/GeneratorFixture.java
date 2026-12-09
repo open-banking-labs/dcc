@@ -89,8 +89,19 @@ final class GeneratorFixture {
 
     /** Test-local default dialect; production gets it from the DialectRegistry bean. */
     static ArtifactGenerator generator() {
-        return new ArtifactGenerator(new TemplateRenderer(),
+        return new ArtifactGenerator(new ArtifactFormatRegistry(handlers(new TemplateRenderer())),
                 new DialectRegistry(List.of(new PostgreSqlDialect())));
+    }
+
+    static List<ArtifactFormatHandler> handlers(TemplateRenderer templates) {
+        return handlers(templates, new DefaultJavaTypeStrategy(), new DefaultOpenApiTypeStrategy());
+    }
+
+    static List<ArtifactFormatHandler> handlers(TemplateRenderer templates, JavaTypeStrategy javaTypes,
+                                                OpenApiTypeStrategy openApiTypes) {
+        return List.of(new DdlFormatHandler(templates), new OpenApiFormatHandler(templates, javaTypes, openApiTypes),
+                new DtoFormatHandler(templates, javaTypes, openApiTypes),
+                new ValidationFormatHandler(templates, javaTypes, openApiTypes));
     }
 
     GenerationInput input(String targetName) {
