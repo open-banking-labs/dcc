@@ -5,6 +5,7 @@ import cn.org.openbanking.dcc.app.IdGenerator;
 import cn.org.openbanking.dcc.app.artifact.ArtifactUseCase;
 import cn.org.openbanking.dcc.app.export.ExportHandler;
 import cn.org.openbanking.dcc.app.export.ExportHandlerRegistry;
+import cn.org.openbanking.dcc.app.export.ExportJobRecovery;
 import cn.org.openbanking.dcc.app.export.ExportUseCase;
 import cn.org.openbanking.dcc.app.concept.ApplyUseCase;
 import cn.org.openbanking.dcc.app.dictionary.DescribeUseCase;
@@ -55,6 +56,8 @@ import cn.org.openbanking.dcc.domain.platform.PlatformStore;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.TaskExecutor;
@@ -63,6 +66,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -267,5 +271,23 @@ public class UseCaseConfiguration {
                                        DdlScriptStore ddlScripts) {
         return new ExportUseCase(jobs, handlers, files, materializations, dictionaries, entities, references,
                 concepts, ids, tenants, exportTaskExecutor, dialects, ddlScripts);
+    }
+
+    @Bean
+    public ExportJobRecovery exportJobRecovery(ExportJobStore jobs, ExportUseCase exportUseCase, Clock clock,
+                                               @Value("${dcc.export.recovery.max-pending:100}") int maxPending,
+                                               @Value("${dcc.export.recovery.running-timeout:PT10M}")
+                                               Duration runningTimeout) {
+        return new ExportJobRecovery(jobs, exportUseCase, clock, maxPending, runningTimeout);
+    }
+
+    /**
+     * One startup pass that fixes jobs a restart left behind. Disable with
+     * {@code dcc.export.recovery.enabled=false}; tests that assert restart semantics call the bean directly.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "dcc.export.recovery.enabled", havingValue = "true", matchIfMissing = true)
+    public ApplicationRunner exportJobRecoveryRunner(ExportJobRecovery recovery) {
+        return args -> recovery.recover();
     }
 }

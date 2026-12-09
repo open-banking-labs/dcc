@@ -25,6 +25,8 @@ services:
       DCC_DB_URL: jdbc:postgresql://postgres:5432/dcc
       DCC_DB_USER: dcc
       DCC_DB_PASSWORD: dcc
+      # Export files live on the host so downloads survive container replacement.
+      DCC_EXPORT_DIR: /app/exports
       # 默认 jwt；本地演示可显式设 DCC_SECURITY_MODE=dev（secret 仍需提供一个占位值）。
       DCC_SECURITY_MODE: ${DCC_SECURITY_MODE:-jwt}
       DCC_SECURITY_JWT_SECRET: ${DCC_SECURITY_JWT_SECRET:?DCC_SECURITY_JWT_SECRET is required}
@@ -32,6 +34,8 @@ services:
       DCC_SECURITY_JWT_TENANT_CLAIM: ${DCC_SECURITY_JWT_TENANT_CLAIM:-tenant_id}
     ports:
       - "${DCC_PORT:-8080}:8080"
+    volumes:
+      - ./exports:/app/exports
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health >/dev/null || wget -q -O - http://localhost:8080/actuator/health >/dev/null || exit 1"]
       interval: 10s

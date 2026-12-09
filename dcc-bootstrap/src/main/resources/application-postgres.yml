@@ -13,6 +13,9 @@ spring:
     locations: classpath:db/migration
 
 dcc:
+  export:
+    # The Docker image writes to a mounted volume so files survive container replacement.
+    dir: ${DCC_EXPORT_DIR:/app/exports}
   security:
     # Deployment defaults to JWT; local demos can opt out with DCC_SECURITY_MODE=dev.
     mode: ${DCC_SECURITY_MODE:jwt}

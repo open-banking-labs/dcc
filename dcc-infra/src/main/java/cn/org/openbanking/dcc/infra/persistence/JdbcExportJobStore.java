@@ -15,12 +15,16 @@ import org.springframework.stereotype.Repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** JDBC export job store; every read and write is bound to the current tenant. */
+/**
+ * JDBC export job store. Request-scoped reads and lifecycle transitions are bound to the current tenant;
+ * the {@code *ForRecovery} operations run before any request and deliberately span every tenant.
+ */
 @Repository
 public class JdbcExportJobStore implements ExportJobStore {
 
@@ -65,6 +69,82 @@ public class JdbcExportJobStore implements ExportJobStore {
     public List<ExportJob> findAll() {
         return jdbc.query("select " + COLUMNS + " from export_job where tenant_id = ? "
                 + "order by created_at desc, id", this::map, tenants.current().value());
+    }
+
+    /** Conditional PENDING -> RUNNING; a terminal or already-running row is left untouched. */
+    @Override
+    public boolean start(UUID id) {
+        return jdbc.update("update export_job set status = ?, started_at = current_timestamp "
+                        + "where id = ? and tenant_id = ? and status = ?",
+                ExportStatus.RUNNING.name(), id, tenants.current().value(),
+                ExportStatus.PENDING.name()) == 1;
+    }
+
+    /** Conditional RUNNING -> SUCCEEDED; a FAILED or already-succeeded row is left untouched. */
+    @Override
+    public boolean succeed(UUID id, String fileName) {
+        requireFileName(fileName);
+        return jdbc.update("update export_job set status = ?, file_name = ?, error = null "
+                        + "where id = ? and tenant_id = ? and status = ?",
+                ExportStatus.SUCCEEDED.name(), fileName, id, tenants.current().value(),
+                ExportStatus.RUNNING.name()) == 1;
+    }
+
+    /** Conditional RUNNING -> FAILED; a terminal row is left untouched. */
+    @Override
+    public boolean fail(UUID id, String message) {
+        return jdbc.update("update export_job set status = ?, file_name = null, error = ? "
+                        + "where id = ? and tenant_id = ? and status = ?",
+                ExportStatus.FAILED.name(), error(message), id, tenants.current().value(),
+                ExportStatus.RUNNING.name()) == 1;
+    }
+
+    /** Conditional PENDING -> FAILED for a submission the executor rejected. */
+    @Override
+    public boolean failPending(UUID id, String message) {
+        return jdbc.update("update export_job set status = ?, file_name = null, error = ? "
+                        + "where id = ? and tenant_id = ? and status = ?",
+                ExportStatus.FAILED.name(), error(message), id, tenants.current().value(),
+                ExportStatus.PENDING.name()) == 1;
+    }
+
+    @Override
+    public List<ExportJob> findPendingForRecovery(int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        return jdbc.query("select " + COLUMNS + " from export_job where status = ? "
+                + "order by created_at, id limit ?", this::map, ExportStatus.PENDING.name(), limit);
+    }
+
+    @Override
+    public List<ExportJob> findRunningStartedBefore(Instant startedBefore) {
+        return jdbc.query("select " + COLUMNS + " from export_job where status = ? "
+                        + "and coalesce(started_at, created_at) < ? order by created_at, id",
+                this::map, ExportStatus.RUNNING.name(), Timestamp.from(startedBefore));
+    }
+
+    @Override
+    public boolean failForRecovery(UUID id, ExportStatus expected, String message) {
+        if (expected != ExportStatus.PENDING && expected != ExportStatus.RUNNING) {
+            throw new ValidationFailedException("Recovery can only fail PENDING or RUNNING jobs", "status");
+        }
+        return jdbc.update("update export_job set status = ?, file_name = null, error = ? "
+                        + "where id = ? and status = ?",
+                ExportStatus.FAILED.name(), error(message), id, expected.name()) == 1;
+    }
+
+    private static void requireFileName(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            throw new ValidationFailedException("fileName is required", "fileName");
+        }
+    }
+
+    private static String error(String message) {
+        if (message == null || message.isBlank()) {
+            return "export failed";
+        }
+        return message.length() > 1000 ? message.substring(0, 1000) : message;
     }
 
     private List<Object> values(ExportJob job, TenantId tenant) {

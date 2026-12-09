@@ -28,6 +28,11 @@ dcc:
     mode: dev
   export:
     dir: ${DCC_EXPORT_DIR:./exports}
+    recovery:
+      enabled: ${DCC_EXPORT_RECOVERY_ENABLED:true}
+      max-pending: ${DCC_EXPORT_RECOVERY_MAX_PENDING:100}
+      # ISO-8601 duration; RUNNING jobs older than this are considered abandoned by a restart.
+      running-timeout: ${DCC_EXPORT_RECOVERY_RUNNING_TIMEOUT:PT10M}
   drift:
     target:
       url: ${DCC_DRIFT_TARGET_URL:}

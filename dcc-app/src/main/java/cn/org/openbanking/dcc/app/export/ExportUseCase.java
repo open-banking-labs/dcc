@@ -27,6 +27,7 @@ import cn.org.openbanking.dcc.domain.model.LogicalField;
 import cn.org.openbanking.dcc.domain.shared.Code;
 import cn.org.openbanking.dcc.domain.shared.ConflictException;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
+import cn.org.openbanking.dcc.domain.shared.RateLimitedException;
 import cn.org.openbanking.dcc.domain.shared.TenantId;
 import cn.org.openbanking.dcc.domain.shared.TenantProvider;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
@@ -46,11 +47,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 
 /** One use case shared by REST and MCP: catalog, async job lifecycle and local file lookup. */
 public class ExportUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(ExportUseCase.class);
+
+    /** Message stored on a job whose submission was rejected because the executor queue is full. */
+    public static final String QUEUE_FULL_MESSAGE = "export queue is full";
 
     public record Command(String type, String format, String templateCode, String applicationCode,
                           List<String> codes, String dialect, Boolean baseline) {
@@ -195,7 +200,10 @@ public class ExportUseCase {
                 new Catalog.Counts(dictionaryCount, entityCodes.size(), apiCount));
     }
 
-    /** Persists the PENDING job, then hands execution to the background executor. */
+    /**
+     * Persists the PENDING job, then hands execution to the background executor. A rejected submission is
+     * recorded as FAILED so no job can stay PENDING forever; the caller receives a retryable 429.
+     */
     public ExportJob create(Command command) {
         ExportType type = Enums.parse(ExportType.class, command.type(), "type");
         ExportFormat format = Enums.parse(ExportFormat.class, command.format(), "format");
@@ -220,7 +228,20 @@ public class ExportUseCase {
         ExportJob job = ExportJob.create(ids.next(), tenant, type, format, scope, dialectCode, baseline,
                 Instant.now());
         jobs.save(job);
-        executor.execute(() -> execute(job));
+        try {
+            executor.execute(() -> execute(job));
+        } catch (RejectedExecutionException rejected) {
+            log.warn("Export job {} rejected by the executor: {}", job.id(), message(rejected));
+            try {
+                if (!jobs.failPending(job.id(), QUEUE_FULL_MESSAGE)) {
+                    log.warn("Export job {} was no longer PENDING after submission was rejected", job.id());
+                }
+            } catch (RuntimeException storeError) {
+                log.error("Export job {} rejected but could not be marked FAILED: {}", job.id(),
+                        message(storeError));
+            }
+            throw new RateLimitedException(QUEUE_FULL_MESSAGE);
+        }
         return job;
     }
 
@@ -252,13 +273,14 @@ public class ExportUseCase {
     }
 
     private void execute(ExportJob job) {
-        ExportJob running;
         try {
-            running = jobs.save(job.start());
+            if (!jobs.start(job.id())) {
+                log.info("Export job {} is no longer PENDING; skipping execution", job.id());
+                return;
+            }
         } catch (RuntimeException error) {
             log.warn("Export job {} failed to start: {}", job.id(), message(error));
-            jobs.save(ExportJob.restore(job.id(), job.tenant(), job.type(), job.format(), job.scope(),
-                    job.dialectCode(), job.baseline(), ExportStatus.FAILED, null, message(error), job.createdAt()));
+            failForRecovery(job.id(), ExportStatus.PENDING, message(error));
             return;
         }
         try {
@@ -267,10 +289,33 @@ public class ExportUseCase {
                     job.dialectCode());
             String fileName = job.id() + "-" + rendered.fileName();
             files.save(fileName, rendered.bytes());
-            jobs.save(running.succeed(fileName));
+            if (!jobs.succeed(job.id(), fileName)) {
+                log.warn("Export job {} left RUNNING before completion; result ignored", job.id());
+            }
         } catch (RuntimeException error) {
             log.warn("Export job {} failed: {}", job.id(), message(error));
-            jobs.save(running.fail(message(error)));
+            try {
+                if (!jobs.fail(job.id(), message(error))) {
+                    log.warn("Export job {} left RUNNING before failure was recorded; error ignored", job.id());
+                }
+            } catch (RuntimeException nested) {
+                log.warn("Export job {} could not record failure: {}", job.id(), message(nested));
+                failForRecovery(job.id(), ExportStatus.RUNNING, message(error));
+            }
+        }
+    }
+
+    /** Re-submits a PENDING job found by startup recovery; the tenant context is supplied by the executor. */
+    void resume(ExportJob job) {
+        executor.execute(() -> execute(job));
+    }
+
+    private void failForRecovery(UUID id, ExportStatus expected, String message) {
+        try {
+            jobs.failForRecovery(id, expected, message);
+        } catch (RuntimeException recoveryError) {
+            log.warn("Export job {} could not be marked FAILED during recovery: {}", id,
+                    message(recoveryError));
         }
     }
 

@@ -13,3 +13,6 @@ spring:
 dcc:
   export:
     dir: ./target/export-rest-test
+    recovery:
+      # Restart recovery is exercised explicitly by ExportJobRecoveryIntegrationTest.
+      enabled: false

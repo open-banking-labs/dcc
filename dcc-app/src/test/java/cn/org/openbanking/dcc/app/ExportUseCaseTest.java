@@ -25,6 +25,7 @@ import cn.org.openbanking.dcc.domain.shared.ConflictException;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ErrorCode;
 import cn.org.openbanking.dcc.domain.shared.NotFoundException;
+import cn.org.openbanking.dcc.domain.shared.RateLimitedException;
 import cn.org.openbanking.dcc.domain.shared.SemVer;
 import cn.org.openbanking.dcc.domain.shared.TenantId;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
@@ -44,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -189,6 +191,35 @@ class ExportUseCaseTest {
         assertThat(done.fileName()).endsWith("-api.md");
         assertThat(Files.readString(useCase.file(done.id()).path())).contains("rendered");
         assertThat(useCase.list()).extracting(ExportJob::id).containsExactly(pending.id());
+    }
+
+    @Test
+    void rejectedSubmissionMarksTheJobFailedAndReturnsRateLimited() {
+        ExportUseCase useCase = useCase(task -> {
+            throw new RejectedExecutionException("queue is full");
+        }, scope -> rendered("api.md"));
+
+        assertThatThrownBy(() -> create(useCase, "API_DOC", "MARKDOWN", null, "crm", null, null))
+                .isInstanceOf(RateLimitedException.class)
+                .extracting(error -> ((DomainException) error).errorCode()).isEqualTo(ErrorCode.RATE_LIMITED);
+
+        assertThat(jobs.findAll()).singleElement().satisfies(job -> {
+            assertThat(job.status()).isEqualTo(ExportStatus.FAILED);
+            assertThat(job.error()).isEqualTo("export queue is full");
+            assertThat(job.fileName()).isNull();
+        });
+    }
+
+    @Test
+    void anAlreadyFinishedJobIsNotOverwrittenByALateTransition() {
+        ExportUseCase useCase = useCase(Runnable::run, scope -> rendered("api.md"));
+        ExportJob job = create(useCase, "API_DOC", "MARKDOWN", null, "crm", null, null);
+
+        assertThat(jobs.succeed(job.id(), "late.md")).isFalse();
+        assertThat(jobs.fail(job.id(), "late failure")).isFalse();
+        assertThat(jobs.start(job.id())).isFalse();
+        assertThat(useCase.get(job.id())).extracting(ExportJob::status, ExportJob::fileName, ExportJob::error)
+                .containsExactly(ExportStatus.SUCCEEDED, job.id() + "-api.md", null);
     }
 
     @Test
@@ -427,6 +458,78 @@ class ExportUseCaseTest {
             return rows.values().stream()
                     .filter(job -> job.tenant().equals(current.get()))
                     .toList();
+        }
+
+        @Override
+        public boolean start(UUID id) {
+            ExportJob job = visible(id);
+            if (job == null || job.status() != ExportStatus.PENDING) {
+                return false;
+            }
+            rows.put(id, job.start());
+            return true;
+        }
+
+        @Override
+        public boolean succeed(UUID id, String fileName) {
+            ExportJob job = visible(id);
+            if (job == null || job.status() != ExportStatus.RUNNING) {
+                return false;
+            }
+            rows.put(id, job.succeed(fileName));
+            return true;
+        }
+
+        @Override
+        public boolean fail(UUID id, String message) {
+            ExportJob job = visible(id);
+            if (job == null || job.status() != ExportStatus.RUNNING) {
+                return false;
+            }
+            rows.put(id, job.fail(message));
+            return true;
+        }
+
+        @Override
+        public boolean failPending(UUID id, String message) {
+            ExportJob job = visible(id);
+            if (job == null || job.status() != ExportStatus.PENDING) {
+                return false;
+            }
+            rows.put(id, ExportJob.restore(job.id(), job.tenant(), job.type(), job.format(), job.scope(),
+                    job.dialectCode(), job.baseline(), ExportStatus.FAILED, null, message, job.createdAt()));
+            return true;
+        }
+
+        @Override
+        public List<ExportJob> findPendingForRecovery(int limit) {
+            return rows.values().stream()
+                    .filter(job -> job.status() == ExportStatus.PENDING)
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public List<ExportJob> findRunningStartedBefore(Instant startedBefore) {
+            return rows.values().stream()
+                    .filter(job -> job.status() == ExportStatus.RUNNING && job.createdAt().isBefore(startedBefore))
+                    .toList();
+        }
+
+        @Override
+        public boolean failForRecovery(UUID id, ExportStatus expected, String message) {
+            ExportJob job = rows.get(id);
+            if (job == null || job.status() != expected) {
+                return false;
+            }
+            rows.put(id, ExportJob.restore(job.id(), job.tenant(), job.type(), job.format(), job.scope(),
+                    job.dialectCode(), job.baseline(), ExportStatus.FAILED, null, message, job.createdAt()));
+            return true;
+        }
+
+        private ExportJob visible(UUID id) {
+            ExportJob job = rows.get(id);
+            return job != null && job.tenant().equals(current.get()) ? job : null;
         }
     }
 }
