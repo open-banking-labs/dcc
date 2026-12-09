@@ -32,6 +32,8 @@ public final class DtoFormatHandler implements ArtifactFormatHandler {
         String content = templates.process("dto.java",
                 "packageName", JavaArtifactViews.packageName(input),
                 "name", name,
+                "modelHeader", input.modelHeader(),
+                "entityRef", input.entityRef(),
                 "fields", JavaArtifactViews.fieldViews(input, javaTypes, openApiTypes));
         return new GeneratedFile(name + ".java", Format.DTO.mediaType(), content);
     }

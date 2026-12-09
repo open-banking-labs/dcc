@@ -12,7 +12,7 @@
     <dependencies>
         <dependency>
             <groupId>cn.org.openbanking</groupId>
-            <artifactId>dcc-app</artifactId>
+            <artifactId>dcc-domain</artifactId>
         </dependency>
         <dependency>
             <groupId>cn.org.openbanking</groupId>

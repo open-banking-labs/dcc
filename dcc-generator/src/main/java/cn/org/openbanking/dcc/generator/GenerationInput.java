@@ -67,6 +67,11 @@ public record GenerationInput(LogicalEntity entity, Materialization materializat
         return "model@sha256:" + entity.contentHash();
     }
 
+    /** Entity-version anchor paired with {@link #modelHeader()}: {@code customer@1.2.0}. */
+    public String entityRef() {
+        return entity.code().value() + "@" + entity.version();
+    }
+
     /** Mapped fields in entity declaration order, with target-side widening applied. */
     public List<ArtifactField> fields() {
         return fields(DEFAULT_JAVA_TYPES, DEFAULT_OPEN_API_TYPES);

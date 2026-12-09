@@ -4,7 +4,7 @@ test:
 	./mvnw -q test
 
 arch:
-	./mvnw -q -pl dcc-domain test -Dtest='*ArchitectureTest' -Dsurefire.failIfNoSpecifiedTests=false
+	./mvnw -q -pl dcc-bootstrap -am test -Dtest='*ArchitectureTest' -Dsurefire.failIfNoSpecifiedTests=false
 
 docs:
 	python3 scripts/check-docs.py
@@ -12,7 +12,7 @@ docs:
 console:
 	cd dcc-console && npm run build
 
-gate: test docs console
+gate: test arch docs console
 	@echo "gate: OK"
 
 e2e:

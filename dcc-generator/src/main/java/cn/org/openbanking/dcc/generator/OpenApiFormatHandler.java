@@ -105,6 +105,8 @@ public final class OpenApiFormatHandler implements ArtifactFormatHandler {
         String content = templates.process("openapi.json",
                 "version", Json.quote("3.1.0"),
                 "info", Json.write(info),
+                "modelHeader", Json.quote(input.modelHeader()),
+                "entityRef", Json.quote(input.entityRef()),
                 "paths", Json.write(paths),
                 "schemas", Json.write(schemas));
         return new GeneratedFile(input.entity().code().value() + ".openapi.json",

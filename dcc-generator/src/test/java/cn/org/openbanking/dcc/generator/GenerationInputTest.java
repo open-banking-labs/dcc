@@ -55,5 +55,6 @@ class GenerationInputTest {
 
         assertThat(input.modelRef()).isEqualTo("customer@sha256:" + fixture.entity.contentHash());
         assertThat(input.modelHeader()).isEqualTo("model@sha256:" + fixture.entity.contentHash());
+        assertThat(input.entityRef()).isEqualTo("customer@1.2.0");
     }
 }

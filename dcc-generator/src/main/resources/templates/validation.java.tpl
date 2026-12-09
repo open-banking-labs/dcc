@@ -1,3 +1,5 @@
+// generated from [(${modelHeader})]
+// entity@version: [(${entityRef})]
 package [(${packageName})];
 
 public final class [(${name})] {

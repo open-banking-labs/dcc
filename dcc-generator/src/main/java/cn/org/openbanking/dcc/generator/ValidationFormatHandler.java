@@ -34,6 +34,8 @@ public final class ValidationFormatHandler implements ArtifactFormatHandler {
                 "packageName", JavaArtifactViews.packageName(input),
                 "name", name,
                 "dto", dto,
+                "modelHeader", input.modelHeader(),
+                "entityRef", input.entityRef(),
                 "fields", JavaArtifactViews.fieldViews(input, javaTypes, openApiTypes));
         return new GeneratedFile(name + ".java", Format.VALIDATION.mediaType(), content);
     }
