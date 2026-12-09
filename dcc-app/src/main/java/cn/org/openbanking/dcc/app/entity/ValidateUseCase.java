@@ -7,7 +7,12 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryCatalog;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.model.BreakingRequiresApprovalException;
 import cn.org.openbanking.dcc.domain.model.ChangeKind;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
+import cn.org.openbanking.dcc.domain.governance.QualityRule;
+import cn.org.openbanking.dcc.domain.governance.QualityRuleRepository;
+import cn.org.openbanking.dcc.domain.governance.RuleEvaluator;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
+import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.shared.DomainException;
 import cn.org.openbanking.dcc.domain.shared.ValidationFailedException;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,11 +36,19 @@ public class ValidateUseCase {
     private final ConceptRepository concepts;
     private final DictionaryRepository dictionaries;
     private final EntityRepository entities;
+    private final QualityRuleRepository rules;
+    private final RuleEvaluator evaluator = new RuleEvaluator();
 
     public ValidateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities) {
+        this(concepts, dictionaries, entities, null);
+    }
+
+    public ValidateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries, EntityRepository entities,
+                           QualityRuleRepository rules) {
         this.concepts = concepts;
         this.dictionaries = dictionaries;
         this.entities = entities;
+        this.rules = rules;
     }
 
     @Transactional(readOnly = true)
@@ -63,9 +76,23 @@ public class ValidateUseCase {
         switch (command.kind()) {
             case CONCEPT -> Definitions.concept(command.payload(), java.util.UUID.randomUUID(), concepts);
             case DICTIONARY -> Definitions.dictionary(command.payload(), java.util.UUID.randomUUID(), dictionaryCatalog);
-            case ENTITY -> Definitions.entity(command.payload(), java.util.UUID.randomUUID(), entities,
-                    command.baseVersion());
+            case ENTITY -> evaluate(Definitions.entity(command.payload(), java.util.UUID.randomUUID(), entities,
+                    command.baseVersion()));
         }
+    }
+
+    private void evaluate(LogicalEntity entity) {
+        if (rules == null) {
+            return;
+        }
+        Map<String, DictionaryItem> upstream = new java.util.LinkedHashMap<>();
+        for (var field : entity.fields()) {
+            if (field.dictionaryCode() != null) {
+                dictionaries.findByCode(field.dictionaryCode())
+                        .ifPresent(item -> upstream.put(item.code().value(), item));
+            }
+        }
+        evaluator.evaluate(entity, rules.findAll(), upstream, Map.of());
     }
 
     private static List<Violation> violations(DomainException error) {

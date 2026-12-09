@@ -10,6 +10,7 @@ import cn.org.openbanking.dcc.app.governance.QualityRuleUseCase;
 import cn.org.openbanking.dcc.app.impact.ImpactUseCase;
 import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.app.materialize.MapUseCase;
+import cn.org.openbanking.dcc.app.publish.PublishUseCase;
 import cn.org.openbanking.dcc.app.search.SearchUseCase;
 import cn.org.openbanking.dcc.domain.catalog.ConceptRepository;
 import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
@@ -49,8 +50,8 @@ public class UseCaseConfiguration {
 
     @Bean
     public ValidateUseCase validateUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
-                                           EntityRepository entities) {
-        return new ValidateUseCase(concepts, dictionaries, entities);
+                                           EntityRepository entities, QualityRuleRepository rules) {
+        return new ValidateUseCase(concepts, dictionaries, entities, rules);
     }
 
     @Bean
@@ -67,8 +68,15 @@ public class UseCaseConfiguration {
 
     @Bean
     public GenerateUseCase generateUseCase(EntityRepository entities, DictionaryRepository dictionaries,
-                                           MaterializationStore materializations, GeneratorPort generator) {
-        return new GenerateUseCase(entities, dictionaries, materializations, generator);
+                                           MaterializationStore materializations, GeneratorPort generator,
+                                           QualityRuleRepository rules) {
+        return new GenerateUseCase(entities, dictionaries, materializations, generator, rules);
+    }
+
+    @Bean
+    public PublishUseCase publishUseCase(ConceptRepository concepts, DictionaryRepository dictionaries,
+                                         EntityRepository entities) {
+        return new PublishUseCase(concepts, dictionaries, entities);
     }
 
     @Bean

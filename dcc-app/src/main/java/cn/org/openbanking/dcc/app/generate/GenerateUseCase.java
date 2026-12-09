@@ -8,6 +8,9 @@ import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
 import cn.org.openbanking.dcc.domain.materialize.TargetKind;
+import cn.org.openbanking.dcc.domain.governance.QualityRuleRepository;
+import cn.org.openbanking.dcc.domain.governance.RuleEvaluator;
+import cn.org.openbanking.dcc.domain.materialize.Masking;
 import cn.org.openbanking.dcc.domain.model.EntityRepository;
 import cn.org.openbanking.dcc.domain.model.LogicalEntity;
 import cn.org.openbanking.dcc.domain.shared.Code;
@@ -34,9 +37,18 @@ public class GenerateUseCase {
     private final DictionaryCatalog dictionaries;
     private final MaterializationStore materializations;
     private final GeneratorPort generator;
+    private final QualityRuleRepository rules;
+    private final RuleEvaluator evaluator = new RuleEvaluator();
 
     public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
                            MaterializationStore materializations, GeneratorPort generator) {
+        this(entities, dictionaries, materializations, generator, null);
+    }
+
+    public GenerateUseCase(EntityRepository entities, DictionaryCatalog dictionaries,
+                           MaterializationStore materializations, GeneratorPort generator,
+                           QualityRuleRepository rules) {
+        this.rules = rules;
         this.entities = entities;
         this.dictionaries = dictionaries;
         this.materializations = materializations;
@@ -69,8 +81,23 @@ public class GenerateUseCase {
                         .ifPresent(items::add);
             }
         }
+        evaluate(entity, materialization, items);
         return new Result(entity.code().value() + "@sha256:" + entity.contentHash(),
                 generator.generate(entity, materialization, items, format));
+    }
+
+    private void evaluate(LogicalEntity entity, Materialization materialization, List<DictionaryItem> items) {
+        if (rules == null) {
+            return;
+        }
+        java.util.Map<String, DictionaryItem> upstream = new java.util.LinkedHashMap<>();
+        for (DictionaryItem item : items) {
+            upstream.put(item.code().value(), item);
+        }
+        java.util.Map<String, Masking> masks = new java.util.LinkedHashMap<>();
+        materialization.fieldMappings()
+                .forEach(mapping -> masks.put(mapping.fieldCode().value(), mapping.masking()));
+        evaluator.evaluate(entity, rules.findAll(), upstream, masks);
     }
 
     private static <T extends Enum<T>> T parse(Class<T> type, String value, String path) {
