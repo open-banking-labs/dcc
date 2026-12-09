@@ -16,8 +16,9 @@
 | 控制台（7 个页面） | 可用 | `npm run build` 通过 |
 | 质量规则 CRUD 与求值 | 可用 | 真实 HTTP：规则阻断 DDL 生成 |
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
-| 平台面（租户/套餐/计量/账单） | 可用 | 本地测试；Admin API 待冒烟 |
-| Docker 打包 | 可用 | 首尔机镜像构建 + compose 运行 |
+| 平台面（租户/套餐/计量/账单） | 可用 | 本地测试 |
+| Docker 打包 | 可用 | 首尔机镜像 + compose（Postgres） |
+| Go CLI | 可用 | 首尔机构建，对 18081 实例 search 成功 |
 
 真实冒烟记录：概念 → 字典 → 实体 → 物化 → DDL 生成，REST 与 MCP 均通过；
 `usageCount` 与 `impact` 返回正确。
@@ -27,7 +28,7 @@
 1. **配额未阻断**：平台有套餐与配额字段，但创建实体时还没有强制检查。
 2. **运营台未做**：Admin API 已有，控制台没有运营页面。
 3. **漂移未实现**：没有对真实库/代码的比对；`@MetaRef` 校验器也没有。
-4. **Go CLI 已有雏形**：search/describe/apply/map/generate/impact/call，已在首尔构建通过。
+4. **Go CLI 待补命令**：只覆盖基础工具，缺少配置与错误提示打磨。
 5. **控制台未接列表接口**：仍在用 search 汇总的临时方案。
 6. **控制台未覆盖治理**：质量规则与审批只有 REST，没有页面。
 

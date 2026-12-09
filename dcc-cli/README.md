@@ -11,4 +11,10 @@ go build -o dcc .
 ./dcc call search '{"query":"客户","kinds":["CONCEPT"]}'
 ```
 
-默认 endpoint `http://localhost:8080/mcp`，用 `--endpoint` 覆盖。
+默认 endpoint `http://localhost:8080/mcp`，用 `--endpoint` 或 `DCC_MCP_ENDPOINT` 覆盖。
+
+在首尔机上部署的实例跑在 `http://localhost:18081/mcp`：
+
+```bash
+./dcc --endpoint http://localhost:18081/mcp search --kind CONCEPT 客户
+```

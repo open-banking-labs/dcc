@@ -133,7 +133,10 @@ func main() {
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
-	endpoint := "http://localhost:8080/mcp"
+	endpoint := os.Getenv("DCC_MCP_ENDPOINT")
+	if endpoint == "" {
+		endpoint = "http://localhost:8080/mcp"
+	}
 	kind := ""
 	limit := 10
 	version := ""
