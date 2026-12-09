@@ -51,7 +51,9 @@ class ExportRestTest {
                 .andExpect(jsonPath("$.types[2].dialects.length()").value(5))
                 .andExpect(jsonPath("$.types[2].dialects[0]").value("MYSQL"))
                 .andExpect(jsonPath("$.types[2].description").value(
-                        "导出为迁移历史（按 scriptVersion 顺序执行）；可选 baseline 后续再做"))
+                        "导出为迁移历史（按 scriptVersion 顺序执行）；baseline=true 附带 V000 全量"))
+                .andExpect(jsonPath("$.types[2].baselineSupported").value(true))
+                .andExpect(jsonPath("$.types[0].baselineSupported").value(false))
                 .andExpect(jsonPath("$.types[0].dialects.length()").value(0))
                 .andExpect(jsonPath("$.counts.apis").isNumber())
                 .andExpect(jsonPath("$.counts.dictionaries").isNumber())
@@ -71,6 +73,22 @@ class ExportRestTest {
                         .content(json(Map.of("type", "DDL", "format", "SQL", "dialect", "NOPE"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.supported[0]").value("MYSQL"));
+    }
+
+    @Test
+    void baselineIsAcceptedForDdlOnly() throws Exception {
+        mvc.perform(post("/api/v1/exports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("type", "DDL", "format", "SQL", "baseline", true))))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.baseline").value(true));
+
+        mvc.perform(post("/api/v1/exports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("type", "API_DOC", "format", "MARKDOWN", "baseline", true))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.details.violations[0]").value("baseline"));
     }
 
     @Test

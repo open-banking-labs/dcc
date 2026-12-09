@@ -1,6 +1,7 @@
 package cn.org.openbanking.dcc;
 
 import cn.org.openbanking.dcc.adapter.web.GovernanceController;
+import cn.org.openbanking.dcc.adapter.web.TraceIdFilter;
 import cn.org.openbanking.dcc.app.governance.ChangeRequestUseCase;
 import cn.org.openbanking.dcc.app.governance.QualityRuleUseCase;
 import cn.org.openbanking.dcc.client.DecisionRequest;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,12 +73,15 @@ class AuthSecurityTest {
     @Autowired
     private FilterChainProxy springSecurityFilterChain;
 
+    @Autowired
+    private TraceIdFilter traceIdFilter;
+
     private MockMvc mvc;
 
     @BeforeEach
     void setUpMockMvc() {
         mvc = MockMvcBuilders.webAppContextSetup(context)
-                .addFilters(springSecurityFilterChain)
+                .addFilters(traceIdFilter, springSecurityFilterChain)
                 .build();
     }
 
@@ -88,6 +93,16 @@ class AuthSecurityTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.message").isNotEmpty())
                 .andExpect(jsonPath("$.traceId").isNotEmpty());
+    }
+
+    @Test
+    void securityErrorTraceIdMatchesResponseHeader() throws Exception {
+        String incoming = "trace-auth-" + UUID.randomUUID();
+
+        mvc.perform(get("/api/v1/concepts").header("X-Trace-Id", incoming))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Trace-Id", incoming))
+                .andExpect(jsonPath("$.traceId").value(incoming));
     }
 
     @Test

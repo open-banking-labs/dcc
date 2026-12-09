@@ -27,6 +27,8 @@
 | E2E | 可用 | Playwright 5 用例通过（含 JWT） |
 | CI | 已写 | GitHub Actions 四个 job，本机逐项复现 |
 
+观测：/actuator/health、/actuator/prometheus、X-Trace-Id。
+
 真实冒烟记录：
 
 - 本机：概念 → 字典 → 实体 → 物化 → DDL 生成，REST 与 MCP 均通过；`usageCount` 与 `impact` 正确；发布 → 破坏性变更 → 审批 → 2.0.0。

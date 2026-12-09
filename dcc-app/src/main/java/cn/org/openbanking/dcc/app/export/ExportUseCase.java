@@ -48,7 +48,12 @@ import java.util.UUID;
 public class ExportUseCase {
 
     public record Command(String type, String format, String templateCode, String applicationCode,
-                          List<String> codes, String dialect) {
+                          List<String> codes, String dialect, Boolean baseline) {
+
+        public Command(String type, String format, String templateCode, String applicationCode,
+                       List<String> codes, String dialect) {
+            this(type, format, templateCode, applicationCode, codes, dialect, false);
+        }
     }
 
     public record FileRef(Path path, String fileName) {
@@ -58,11 +63,16 @@ public class ExportUseCase {
                           List<ApplicationView> applications, Counts counts) {
 
         public record TypeView(ExportType type, List<ExportFormat> formats, List<DialectView> dialects,
-                               String templateCode, String description) {
+                               String templateCode, String description, boolean baselineSupported) {
 
             public TypeView(ExportType type, List<ExportFormat> formats, List<DialectView> dialects,
                             String templateCode) {
-                this(type, formats, dialects, templateCode, "");
+                this(type, formats, dialects, templateCode, "", false);
+            }
+
+            public TypeView(ExportType type, List<ExportFormat> formats, List<DialectView> dialects,
+                            String templateCode, String description) {
+                this(type, formats, dialects, templateCode, description, false);
             }
         }
 
@@ -166,7 +176,8 @@ public class ExportUseCase {
         return new Catalog(
                 handlers.types().stream()
                         .map(type -> new Catalog.TypeView(type, handlers.formats(type), dialectViews(type),
-                                handlers.templateCode(type), handlers.description(type)))
+                                handlers.templateCode(type), handlers.description(type),
+                                handlers.baselineSupported(type)))
                         .toList(),
                 handlers.formats().stream()
                         .map(format -> new Catalog.FormatView(format, format.extension(), format.mediaType()))
@@ -184,6 +195,10 @@ public class ExportUseCase {
         ExportType type = parse(ExportType.class, command.type(), "type");
         ExportFormat format = parse(ExportFormat.class, command.format(), "format");
         ExportHandler handler = handlers.require(type, format);
+        boolean baseline = Boolean.TRUE.equals(command.baseline());
+        if (baseline && type != ExportType.DDL) {
+            throw new ValidationFailedException("baseline is only supported for DDL", "baseline");
+        }
         String dialectCode = ExportJob.DEFAULT_DIALECT;
         if (type == ExportType.DDL) {
             String requested = command.dialect() == null || command.dialect().isBlank()
@@ -196,7 +211,8 @@ public class ExportUseCase {
         }
         ExportScope scope = ExportScope.of(command.applicationCode(), command.codes());
         TenantId tenant = tenants.current();
-        ExportJob job = ExportJob.create(ids.next(), tenant, type, format, scope, dialectCode, Instant.now());
+        ExportJob job = ExportJob.create(ids.next(), tenant, type, format, scope, dialectCode, baseline,
+                Instant.now());
         jobs.save(job);
         executor.execute(() -> execute(job));
         return job;
@@ -235,12 +251,13 @@ public class ExportUseCase {
             running = jobs.save(job.start());
         } catch (RuntimeException error) {
             jobs.save(ExportJob.restore(job.id(), job.tenant(), job.type(), job.format(), job.scope(),
-                    job.dialectCode(), ExportStatus.FAILED, null, message(error), job.createdAt()));
+                    job.dialectCode(), job.baseline(), ExportStatus.FAILED, null, message(error), job.createdAt()));
             return;
         }
         try {
             ExportHandler handler = handlers.require(job.type(), job.format());
-            RenderedExport rendered = handler.render(buildSource(job.scope(), job.type()), job.dialectCode());
+            RenderedExport rendered = handler.render(buildSource(job.scope(), job.type(), job.baseline()),
+                    job.dialectCode());
             String fileName = job.id() + "-" + rendered.fileName();
             files.save(fileName, rendered.bytes());
             jobs.save(running.succeed(fileName));
@@ -250,7 +267,7 @@ public class ExportUseCase {
     }
 
     /** Builds only the snapshot slots the requested export type needs; unused slots stay empty. */
-    private ExportSource buildSource(ExportScope scope, ExportType type) {
+    private ExportSource buildSource(ExportScope scope, ExportType type, boolean baseline) {
         List<String> applications = materializations.findAll().stream()
                 .map(row -> row.applicationCode().value()).distinct().sorted().toList();
         List<ExportSource.ApiArtifact> apis = List.of();
@@ -285,7 +302,7 @@ public class ExportUseCase {
             rows = dictionaryRows(scope);
         }
         entityViews = List.copyOf(views.values());
-        return new ExportSource(scope, applications, rows, entityViews, apis, tables, scripts);
+        return new ExportSource(scope, applications, rows, entityViews, apis, tables, scripts, baseline);
     }
 
     private List<Materialization> carriers(ExportScope scope, TargetKind kind) {

@@ -98,8 +98,9 @@ public final class McpProtocolMapper {
     }
 
     public ExportUseCase.Command exportCommand(String type, String format, String templateCode,
-                                               String applicationCode, List<String> codes, String dialect) {
-        return new ExportUseCase.Command(type, format, templateCode, applicationCode, codes, dialect);
+                                               String applicationCode, List<String> codes, String dialect,
+                                               Boolean baseline) {
+        return new ExportUseCase.Command(type, format, templateCode, applicationCode, codes, dialect, baseline);
     }
 
     public Map<String, Object> exportJob(ExportJob job) {

@@ -195,13 +195,13 @@ public final class ProtocolMapper {
 
     public ExportUseCase.Command exportCommand(ExportCreateRequest request) {
         return new ExportUseCase.Command(request.type(), request.format(), request.templateCode(),
-                request.applicationCode(), request.codes(), request.dialect());
+                request.applicationCode(), request.codes(), request.dialect(), request.baseline());
     }
 
     public ExportJobResponse exportJob(ExportJob job) {
         return new ExportJobResponse(job.id(), job.type().name(), job.format().name(), job.dialectCode(),
                 job.type().templateCode(), job.scope().applicationCode(), job.scope().codes(), job.scope().all(),
-                job.status().name(), job.fileName(), job.error(), job.createdAt());
+                job.status().name(), job.fileName(), job.error(), job.createdAt(), job.baseline());
     }
 
     public DdlScriptResponse ddlScript(DdlScript script) {
@@ -214,7 +214,7 @@ public final class ProtocolMapper {
         List<ExportCatalogResponse.TypeView> types = catalog.types().stream()
                 .map(type -> new ExportCatalogResponse.TypeView(type.type().name(), names(type.formats()),
                         type.dialects().stream().map(ExportUseCase.Catalog.DialectView::code).toList(),
-                        type.templateCode(), type.description()))
+                        type.templateCode(), type.description(), type.baselineSupported()))
                 .toList();
         List<ExportCatalogResponse.FormatView> formats = catalog.formats().stream()
                 .map(format -> new ExportCatalogResponse.FormatView(format.format().name(), format.extension(),

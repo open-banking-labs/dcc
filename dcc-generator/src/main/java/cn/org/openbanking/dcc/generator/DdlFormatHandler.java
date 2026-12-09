@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /** CREATE TABLE carrier, including the optional dialect-native partition clause. */
 @Component
-public final class DdlFormatHandler implements ArtifactFormatHandler {
+public final class DdlFormatHandler implements ArtifactFormatHandler, DdlRenderer {
 
     private final TemplateRenderer templates;
 
@@ -27,6 +27,12 @@ public final class DdlFormatHandler implements ArtifactFormatHandler {
         return render(input, dialect, "");
     }
 
+    @Override
+    public ArtifactFormatHandler handler() {
+        return this;
+    }
+
+    @Override
     public GeneratedFile render(GenerationInput input, SqlDialect dialect, String partitionClause) {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(dialect, "dialect");

@@ -204,15 +204,17 @@ public final class DccTools {
             什么时候不用：只想看支持哪些类型/格式/方言 → GET /api/v1/exports/catalog；查已有任务 → export-status。
             一个示例：{"type":"DDL","format":"SQL","applicationCode":"crm","dialect":"MYSQL"}
             错误码：VALIDATION_FAILED。dialect 只用于 DDL，取值是 catalog 动态返回的 code，留空为 POSTGRESQL。
+            baseline 只对 DDL 有效；true 时 zip 额外包含 V000__baseline.sql 全量脚本，默认 false。
             """)
     public Object export(@McpToolParam(description = "API_DOC/DICTIONARY/DDL", required = true) String type,
                          @McpToolParam(description = "导出格式，DDL 只能是 SQL", required = true) String format,
                          @McpToolParam(description = "可选应用 code，留空为整个租户") String applicationCode,
                          @McpToolParam(description = "可选 code 列表，留空为整个租户") List<String> codes,
                          @McpToolParam(description = "DDL 方言 code，来自 /exports/catalog") String dialect,
-                         @McpToolParam(description = "可选模板 code，留空用类型默认模板") String templateCode) {
+                         @McpToolParam(description = "可选模板 code，留空用类型默认模板") String templateCode,
+                         @McpToolParam(description = "仅 DDL：是否包含 baseline 全量脚本") Boolean baseline) {
         return call(() -> mapper.exportJob(exports.create(mapper.exportCommand(type, format, templateCode,
-                applicationCode, codes, dialect))));
+                applicationCode, codes, dialect, baseline))));
     }
 
     @McpTool(name = "export-status", description = """

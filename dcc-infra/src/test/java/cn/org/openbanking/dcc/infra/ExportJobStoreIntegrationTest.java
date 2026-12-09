@@ -76,6 +76,19 @@ class ExportJobStoreIntegrationTest {
     }
 
     @Test
+    void baselineIsPersistedAndReadBack() {
+        ExportJob job = ExportJob.create(UUID.randomUUID(), tenants.current(), ExportType.DDL,
+                ExportFormat.SQL, ExportScope.tenant(), "MYSQL", true, Instant.now());
+        jobs.save(job);
+
+        ExportJob reloaded = jobs.findById(job.id()).orElseThrow();
+        assertThat(reloaded.baseline()).isTrue();
+        assertThat(reloaded.start().baseline()).isTrue();
+        assertThat(ExportJob.create(UUID.randomUUID(), tenants.current(), ExportType.DDL, ExportFormat.SQL,
+                ExportScope.tenant(), Instant.now()).baseline()).isFalse();
+    }
+
+    @Test
     void allScopeRoundTripsWithoutApplicationOrCodes() {
         ExportJob job = ExportJob.create(UUID.randomUUID(), TenantId.of(FixedTenantProvider.TENANT_A.toString()),
                 ExportType.DICTIONARY, ExportFormat.XLSX, ExportScope.tenant(), Instant.now());

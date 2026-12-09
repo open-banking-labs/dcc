@@ -7,10 +7,15 @@ public record ExportCatalogResponse(List<TypeView> types, List<FormatView> forma
                                     List<ApplicationView> applications, Counts counts) {
 
     public record TypeView(String type, List<String> formats, List<String> dialects, String templateCode,
-                           String description) {
+                           String description, boolean baselineSupported) {
 
         public TypeView(String type, List<String> formats, List<String> dialects, String templateCode) {
-            this(type, formats, dialects, templateCode, "");
+            this(type, formats, dialects, templateCode, "", false);
+        }
+
+        public TypeView(String type, List<String> formats, List<String> dialects, String templateCode,
+                        String description) {
+            this(type, formats, dialects, templateCode, description, false);
         }
     }
 

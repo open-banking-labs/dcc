@@ -9,7 +9,8 @@ import java.util.UUID;
 
 /** Immutable job aggregate; status changes are only possible through its domain methods. */
 public record ExportJob(UUID id, TenantId tenant, ExportType type, ExportFormat format, ExportScope scope,
-                        String dialectCode, ExportStatus status, String fileName, String error, Instant createdAt) {
+                        String dialectCode, ExportStatus status, String fileName, String error, Instant createdAt,
+                        boolean baseline) {
 
     /** Jobs created before ADR-0011 (and all non-DDL exports) use PostgreSQL. */
     public static final String DEFAULT_DIALECT = "POSTGRESQL";
@@ -32,7 +33,13 @@ public record ExportJob(UUID id, TenantId tenant, ExportType type, ExportFormat 
 
     public static ExportJob create(UUID id, TenantId tenant, ExportType type, ExportFormat format,
                                    ExportScope scope, String dialectCode, Instant createdAt) {
-        return new ExportJob(id, tenant, type, format, scope, dialectCode, ExportStatus.PENDING, null, null, createdAt);
+        return create(id, tenant, type, format, scope, dialectCode, false, createdAt);
+    }
+
+    public static ExportJob create(UUID id, TenantId tenant, ExportType type, ExportFormat format,
+                                   ExportScope scope, String dialectCode, boolean baseline, Instant createdAt) {
+        return new ExportJob(id, tenant, type, format, scope, dialectCode, ExportStatus.PENDING, null, null,
+                createdAt, baseline);
     }
 
     /** Reconstitutes a stored job without replaying the status transitions. */
@@ -45,7 +52,14 @@ public record ExportJob(UUID id, TenantId tenant, ExportType type, ExportFormat 
     public static ExportJob restore(UUID id, TenantId tenant, ExportType type, ExportFormat format,
                                     ExportScope scope, String dialectCode, ExportStatus status, String fileName,
                                     String error, Instant createdAt) {
-        return new ExportJob(id, tenant, type, format, scope, dialectCode, status, fileName, error, createdAt);
+        return restore(id, tenant, type, format, scope, dialectCode, false, status, fileName, error, createdAt);
+    }
+
+    public static ExportJob restore(UUID id, TenantId tenant, ExportType type, ExportFormat format,
+                                    ExportScope scope, String dialectCode, boolean baseline, ExportStatus status,
+                                    String fileName, String error, Instant createdAt) {
+        return new ExportJob(id, tenant, type, format, scope, dialectCode, status, fileName, error, createdAt,
+                baseline);
     }
 
     public ExportJob start() {
@@ -76,6 +90,7 @@ public record ExportJob(UUID id, TenantId tenant, ExportType type, ExportFormat 
     }
 
     private ExportJob copy(ExportStatus next, String nextFileName, String nextError) {
-        return new ExportJob(id, tenant, type, format, scope, dialectCode, next, nextFileName, nextError, createdAt);
+        return new ExportJob(id, tenant, type, format, scope, dialectCode, next, nextFileName, nextError, createdAt,
+                baseline);
     }
 }

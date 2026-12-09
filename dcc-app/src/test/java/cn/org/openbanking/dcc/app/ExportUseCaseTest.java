@@ -61,6 +61,7 @@ class ExportUseCaseTest {
     private final AtomicReference<TenantId> current = new AtomicReference<>(fixture.tenants.current());
     private final FakeJobStore jobs = new FakeJobStore(current);
     private final AtomicReference<String> lastDialect = new AtomicReference<>();
+    private final AtomicReference<Boolean> lastBaseline = new AtomicReference<>();
 
     @Test
     void catalogListsThreeTypesFormatsTemplatesApplicationsAndCounts() {
@@ -109,6 +110,29 @@ class ExportUseCaseTest {
                 .isInstanceOf(ValidationFailedException.class)
                 .satisfies(error -> assertThat(((DomainException) error).details())
                         .containsEntry("supported", List.of("MYSQL", "POSTGRESQL")));
+    }
+
+    @Test
+    void baselineIsDdlOnlyAndDefaultsToFalse() {
+        ExportUseCase useCase = useCase(Runnable::run, scope -> rendered("api.md"));
+        ExportUseCase.Catalog catalog = useCase.catalog();
+        assertThat(catalog.types().stream().filter(type -> type.type() == ExportType.DDL).findFirst()
+                .orElseThrow().baselineSupported()).isTrue();
+        assertThat(catalog.types().get(0).baselineSupported()).isFalse();
+
+        assertThatThrownBy(() -> create(useCase, "API_DOC", "MARKDOWN", null, null, null, null, true))
+                .isInstanceOf(ValidationFailedException.class)
+                .satisfies(error -> {
+                    assertThat(((DomainException) error).errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                    assertThat(((DomainException) error).details()).containsEntry("violations", List.of("baseline"));
+                });
+
+        ExportJob job = create(useCase, "DDL", "SQL", null, null, null, null, true);
+        assertThat(job.baseline()).isTrue();
+        assertThat(useCase.get(job.id()).baseline()).isTrue();
+        assertThat(lastBaseline.get()).isTrue();
+
+        assertThat(create(useCase, "DDL", "SQL", null, null, null, null, null).baseline()).isFalse();
     }
 
     @Test
@@ -214,7 +238,12 @@ class ExportUseCaseTest {
 
     private ExportJob create(ExportUseCase useCase, String type, String format, String template, String application,
                              List<String> codes, String dialect) {
-        return useCase.create(new ExportUseCase.Command(type, format, template, application, codes, dialect));
+        return create(useCase, type, format, template, application, codes, dialect, null);
+    }
+
+    private ExportJob create(ExportUseCase useCase, String type, String format, String template, String application,
+                             List<String> codes, String dialect, Boolean baseline) {
+        return useCase.create(new ExportUseCase.Command(type, format, template, application, codes, dialect, baseline));
     }
 
     private ExportUseCase useCase(TaskExecutor executor, Function<ExportScope, RenderedExport> beforeRender) {
@@ -250,7 +279,7 @@ class ExportUseCaseTest {
                 executor, registry());
     }
 
-    private static ExportHandler handler(ExportType type, ExportFormat format,
+    private ExportHandler handler(ExportType type, ExportFormat format,
                                          Function<ExportScope, RenderedExport> beforeRender,
                                          AtomicReference<String> dialectSink) {
         return new ExportHandler() {
@@ -265,10 +294,16 @@ class ExportUseCaseTest {
             }
 
             @Override
+            public boolean baselineSupported() {
+                return type == ExportType.DDL;
+            }
+
+            @Override
             public RenderedExport render(ExportSource source, String dialectCode) {
                 if (dialectSink != null) {
                     dialectSink.set(dialectCode);
                 }
+                lastBaseline.set(source.baseline());
                 return beforeRender.apply(source.scope());
             }
         };

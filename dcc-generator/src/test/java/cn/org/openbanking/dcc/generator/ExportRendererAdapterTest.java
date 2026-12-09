@@ -166,7 +166,8 @@ class ExportRendererAdapterTest {
                 dictionaries.stream().map(item -> new ExportSource.DictionaryRow("retail", item, 2)).toList(),
                 List.of(new ExportSource.EntityView(fixture.entity, dictionaries)),
                 apiSelected ? List.of(new ExportSource.ApiArtifact(api, fixture.entity, dictionaries)) : List.of(),
-                tableSelected ? List.of(new ExportSource.TableArtifact(table, fixture.entity, dictionaries)) : List.of());
+                tableSelected ? List.of(new ExportSource.TableArtifact(table, fixture.entity, dictionaries)) : List.of(),
+                List.of(), false);
     }
 
     private static List<String> row(org.apache.poi.ss.usermodel.Sheet sheet, int index) {

@@ -73,6 +73,13 @@ public final class ExportHandlerRegistry {
                 .findFirst().orElse("");
     }
 
+    public boolean baselineSupported(ExportType type) {
+        return sortedKeys().stream()
+                .filter(key -> key.type() == type)
+                .map(key -> handlers.get(key).baselineSupported())
+                .findFirst().orElse(false);
+    }
+
     private List<Key> sortedKeys() {
         return new ArrayList<>(handlers.keySet()).stream()
                 .sorted(Comparator.comparingInt((Key key) -> key.type().ordinal())

@@ -16,4 +16,9 @@ public interface ExportHandler {
     default String description() {
         return "";
     }
+
+    /** Whether the handler can include a full baseline script alongside its history. */
+    default boolean baselineSupported() {
+        return false;
+    }
 }

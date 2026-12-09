@@ -16,16 +16,19 @@ public final class ArtifactGenerator {
 
     private final ArtifactFormatRegistry formats;
     private final SqlDialect dialect;
+    private final List<DdlRenderer> ddlRenderers;
 
     /** Production wiring: the default dialect comes from the registry, not a hardcoded class. */
     @Autowired
-    public ArtifactGenerator(ArtifactFormatRegistry formats, DialectRegistry dialects) {
-        this(formats, dialects.require(DEFAULT_DIALECT_CODE));
+    public ArtifactGenerator(ArtifactFormatRegistry formats, DialectRegistry dialects,
+                             List<DdlRenderer> ddlRenderers) {
+        this(formats, dialects.require(DEFAULT_DIALECT_CODE), ddlRenderers);
     }
 
-    public ArtifactGenerator(ArtifactFormatRegistry formats, SqlDialect dialect) {
+    public ArtifactGenerator(ArtifactFormatRegistry formats, SqlDialect dialect, List<DdlRenderer> ddlRenderers) {
         this.formats = Objects.requireNonNull(formats, "formats");
         this.dialect = Objects.requireNonNull(dialect, "dialect");
+        this.ddlRenderers = List.copyOf(Objects.requireNonNull(ddlRenderers, "ddlRenderers"));
     }
 
     public GeneratedFile generate(GenerationInput input, Format format) {
@@ -51,14 +54,17 @@ public final class ArtifactGenerator {
         return generateDdl(input, targetDialect, "");
     }
 
-    /** Physical-table DDL may add a native partition clause; only the DDL handler owns that detail. */
+    /** Physical-table DDL may add a native partition clause; the injected renderer owns that detail. */
     public GeneratedFile generateDdl(GenerationInput input, SqlDialect targetDialect, String partitionClause) {
-        ArtifactFormatHandler handler = formats.require(Format.DDL);
-        if (!(handler instanceof DdlFormatHandler ddl)) {
-            throw new IllegalStateException("Registered DDL handler cannot render partitions: "
-                    + handler.getClass().getName());
+        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(targetDialect, "dialect");
+        for (DdlRenderer renderer : ddlRenderers) {
+            ArtifactFormatHandler handler = Objects.requireNonNull(renderer.handler(), "renderer.handler");
+            if (handler.format() == Format.DDL) {
+                return renderer.render(input, targetDialect, partitionClause);
+            }
         }
-        return ddl.render(input, targetDialect, partitionClause);
+        throw new IllegalStateException("No DDL renderer registered");
     }
 
     public GeneratedFile generateOpenApi(GenerationInput input) {

@@ -14,7 +14,7 @@ import java.util.List;
  */
 public record ExportSource(ExportScope scope, List<String> applications, List<DictionaryRow> dictionaries,
                            List<EntityView> entities, List<ApiArtifact> apiMaterializations,
-                           List<TableArtifact> tableArtifacts, List<DdlScript> ddlScripts) {
+                           List<TableArtifact> tableArtifacts, List<DdlScript> ddlScripts, boolean baseline) {
 
     public record DictionaryRow(String group, DictionaryItem item, int references) {
     }
@@ -41,11 +41,11 @@ public record ExportSource(ExportScope scope, List<String> applications, List<Di
 
     public ExportSource(ExportScope scope, List<String> applications, List<DictionaryRow> dictionaries,
                         List<EntityView> entities, List<ApiArtifact> apiMaterializations,
-                        List<TableArtifact> tableArtifacts) {
-        this(scope, applications, dictionaries, entities, apiMaterializations, tableArtifacts, List.of());
+                        List<TableArtifact> tableArtifacts, List<DdlScript> ddlScripts) {
+        this(scope, applications, dictionaries, entities, apiMaterializations, tableArtifacts, ddlScripts, false);
     }
 
     public static ExportSource of(ExportScope scope) {
-        return new ExportSource(scope, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        return new ExportSource(scope, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), false);
     }
 }

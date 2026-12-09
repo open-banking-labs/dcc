@@ -19,6 +19,7 @@ import cn.org.openbanking.dcc.domain.shared.SemVer;
 import cn.org.openbanking.dcc.domain.shared.Sensitivity;
 import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,8 +90,13 @@ final class GeneratorFixture {
 
     /** Test-local default dialect; production gets it from the DialectRegistry bean. */
     static ArtifactGenerator generator() {
-        return new ArtifactGenerator(new ArtifactFormatRegistry(handlers(new TemplateRenderer())),
-                new DialectRegistry(List.of(new PostgreSqlDialect())));
+        TemplateRenderer templates = new TemplateRenderer();
+        DdlFormatHandler ddl = new DdlFormatHandler(templates);
+        List<ArtifactFormatHandler> handlers = new ArrayList<>(handlers(templates));
+        handlers.removeIf(handler -> handler.format() == Format.DDL);
+        handlers.add(ddl);
+        return new ArtifactGenerator(new ArtifactFormatRegistry(handlers),
+                new DialectRegistry(List.of(new PostgreSqlDialect())), List.of(ddl));
     }
 
     static List<ArtifactFormatHandler> handlers(TemplateRenderer templates) {

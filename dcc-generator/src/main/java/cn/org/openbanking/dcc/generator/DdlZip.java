@@ -19,6 +19,10 @@ final class DdlZip {
     }
 
     static RenderedExport render(ExportSource source, List<DdlScript> scripts) {
+        return render(source, scripts, null);
+    }
+
+    static RenderedExport render(ExportSource source, List<DdlScript> scripts, String baselineSql) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
             List<DdlScript> ordered = scripts.stream()
@@ -26,10 +30,13 @@ final class DdlZip {
                             .thenComparing(DdlScript::targetRef)
                             .thenComparing(DdlScript::scriptVersion))
                     .toList();
+            if (baselineSql != null) {
+                add(zip, "V000__baseline.sql", baselineSql);
+            }
             for (DdlScript script : ordered) {
                 add(zip, fileName(script), script.script());
             }
-            add(zip, "README.txt", readme(source, ordered));
+            add(zip, "README.txt", readme(source, ordered, baselineSql != null));
         } catch (IOException error) {
             throw new IllegalStateException("Cannot render DDL script bundle", error);
         }
@@ -54,11 +61,13 @@ final class DdlZip {
         return script.scriptVersion() + "__" + operation + "_" + table.replaceAll("[^A-Za-z0-9_-]", "_") + ".sql";
     }
 
-    private static String readme(ExportSource source, List<DdlScript> scripts) {
+    private static String readme(ExportSource source, List<DdlScript> scripts, boolean withBaseline) {
         StringBuilder text = new StringBuilder("DCC DDL 迁移历史\n")
                 .append("范围：").append(source.scope().description()).append('\n')
-                .append("按下面顺序依次执行；每个文件对应一次物化或升级。\n")
-                .append("baseline 本轮不提供。\n\n");
+                .append("新环境先执行 baseline，再按 V001… 顺序执行增量；已有环境不要执行 baseline。\n")
+                .append(withBaseline
+                        ? "V000__baseline.sql 是当前范围的完整 CREATE（含分片与分区）。\n\n"
+                        : "本次未包含 baseline；已有环境只需执行下面的增量脚本。\n\n");
         for (DdlScript script : scripts) {
             text.append(fileName(script)).append("  ")
                     .append(script.description()).append("  ")

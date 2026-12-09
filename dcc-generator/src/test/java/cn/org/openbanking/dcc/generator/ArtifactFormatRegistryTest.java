@@ -32,7 +32,7 @@ class ArtifactFormatRegistryTest {
         handlers.removeIf(handler -> handler.format() == Format.OPENAPI);
         handlers.add(custom);
         ArtifactGenerator generator = new ArtifactGenerator(new ArtifactFormatRegistry(handlers),
-                new PostgreSqlDialect());
+                new PostgreSqlDialect(), List.of(new DdlFormatHandler(templates)));
 
         assertThat(generator.generate(fixture.input("customers"), Format.OPENAPI)).isEqualTo(sentinel);
         verify(custom).render(any(), any());
@@ -55,7 +55,8 @@ class ArtifactFormatRegistryTest {
     @Test
     void missingFormatIsValidationFailed() {
         ArtifactGenerator generator = new ArtifactGenerator(
-                new ArtifactFormatRegistry(List.of(new DdlFormatHandler(templates))), new PostgreSqlDialect());
+                new ArtifactFormatRegistry(List.of(new DdlFormatHandler(templates))), new PostgreSqlDialect(),
+                List.of(new DdlFormatHandler(templates)));
 
         assertThatThrownBy(() -> generator.generate(fixture.input("customer"), Format.VALIDATION))
                 .isInstanceOf(ValidationFailedException.class)
@@ -65,7 +66,8 @@ class ArtifactFormatRegistryTest {
     @Test
     void registryFormatsDriveGenerateAll() {
         ArtifactGenerator generator = new ArtifactGenerator(
-                new ArtifactFormatRegistry(List.of(new DdlFormatHandler(templates))), new PostgreSqlDialect());
+                new ArtifactFormatRegistry(List.of(new DdlFormatHandler(templates))), new PostgreSqlDialect(),
+                List.of(new DdlFormatHandler(templates)));
 
         assertThat(generator.generateAll(fixture.input("customer"))).hasSize(1);
     }

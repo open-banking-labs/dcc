@@ -122,6 +122,38 @@ class DdlMigrationHistoryTest {
     }
 
     @Test
+    void baselineZipAddsV000AlongsideHistoryAndDefaultStaysIncremental() throws Exception {
+        entities.save(version("1.1.0", false));
+        useCase().execute(command("1.1.0", false, "POSTGRESQL",
+                new TablePlacement(new Sharding(2, 2, ENTITY_FIELD), Partitioning.hash(ENTITY_FIELD, 4))));
+
+        List<DdlScript> history = scripts.findAll();
+        LogicalEntity entity = entities.find(ENTITY, SemVer.parse("1.1.0")).orElseThrow();
+        ExportSource.TableArtifact artifact = new ExportSource.TableArtifact(materializations.findAll().get(0),
+                entity, dictionaries.search("", Integer.MAX_VALUE));
+        ExportSource source = new ExportSource(ExportScope.tenant(), List.of(), List.of(), List.of(), List.of(),
+                List.of(artifact), history);
+        DdlSqlHandler handler = new DdlSqlHandler(dialectRegistry, GeneratorFixture.generator());
+
+        Map<String, String> withBaseline = unzip(handler.render(withBaseline(source), "POSTGRESQL").bytes());
+        assertThat(withBaseline.keySet()).containsExactly("V000__baseline.sql", "V001__create_customer.sql",
+                "README.txt");
+        assertThat(withBaseline.get("V000__baseline.sql"))
+                .contains("-- model@sha256:", "CREATE TABLE \"crm_0\".\"customer_0_0\"",
+                        "CREATE TABLE \"crm_1\".\"customer_1_1\"", "PARTITION BY HASH", "FOR VALUES WITH");
+        assertThat(withBaseline.get("README.txt")).contains("新环境先执行 baseline", "已有环境不要执行 baseline");
+
+        Map<String, String> without = unzip(handler.render(source, "POSTGRESQL").bytes());
+        assertThat(without.keySet()).containsExactly("V001__create_customer.sql", "README.txt");
+        assertThat(without).doesNotContainKey("V000__baseline.sql");
+    }
+
+    private static ExportSource withBaseline(ExportSource source) {
+        return new ExportSource(source.scope(), source.applications(), source.dictionaries(), source.entities(),
+                source.apiMaterializations(), source.tableArtifacts(), source.ddlScripts(), true);
+    }
+
+    @Test
     void mappingADifferentEntityToTheSameTargetIsRejected() {
         MapUseCase useCase = useCase();
         entities.save(version("1.1.0", false));

@@ -394,7 +394,7 @@ class AdapterContractTest {
 
     @Test
     void exportAndExportStatusUseTheSameExportUseCase() throws Exception {
-        Object raw = tools.export("API_DOC", "MARKDOWN", null, null, null, null);
+        Object raw = tools.export("API_DOC", "MARKDOWN", null, null, null, null, null);
         assertThat(raw).isInstanceOf(Map.class);
         Map<?, ?> created = (Map<?, ?>) raw;
         String id = (String) created.get("id");
@@ -410,8 +410,11 @@ class AdapterContractTest {
         assertThat(status).isEqualTo("SUCCEEDED");
         assertThat(polled.get("fileName")).asString().endsWith("-api-doc.md");
 
-        Object invalid = tools.export("DDL", "SQL", null, null, "NOPE", null);
+        Object invalid = tools.export("DDL", "SQL", null, null, "NOPE", null, null);
         assertThat(invalid).isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)
+                .extracting("code").isEqualTo("VALIDATION_FAILED");
+        Object baselineRejected = tools.export("API_DOC", "MARKDOWN", null, null, null, null, true);
+        assertThat(baselineRejected).isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)
                 .extracting("code").isEqualTo("VALIDATION_FAILED");
         assertThat(tools.exportStatus(UUID.randomUUID().toString()))
                 .isInstanceOf(cn.org.openbanking.dcc.client.ToolError.class)

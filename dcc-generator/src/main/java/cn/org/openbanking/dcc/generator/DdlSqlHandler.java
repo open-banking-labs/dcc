@@ -34,15 +34,25 @@ public final class DdlSqlHandler implements ExportHandler {
 
     @Override
     public String description() {
-        return "导出为迁移历史（按 scriptVersion 顺序执行）；可选 baseline 后续再做";
+        return "导出为迁移历史（按 scriptVersion 顺序执行）；baseline=true 附带 V000 全量";
+    }
+
+    @Override
+    public boolean baselineSupported() {
+        return true;
     }
 
     @Override
     public RenderedExport render(ExportSource source, String dialectCode) {
-        if (!source.ddlScripts().isEmpty()) {
-            return DdlZip.render(source, source.ddlScripts());
-        }
         SqlDialect dialect = dialects.require(dialectCode);
+        if (source.baseline() || !source.ddlScripts().isEmpty()) {
+            return DdlZip.render(source, source.ddlScripts(),
+                    source.baseline() ? renderFullCreate(source, dialect) : null);
+        }
+        return ExportViews.text("ddl.sql", renderFullCreate(source, dialect));
+    }
+
+    private String renderFullCreate(ExportSource source, SqlDialect dialect) {
         StringBuilder sql = new StringBuilder("-- DCC DDL export (" + dialect.code() + ")\n")
                 .append("-- 范围：").append(source.scope().description()).append('\n');
         for (ExportSource.TableArtifact artifact : source.tableArtifacts()) {
@@ -54,6 +64,6 @@ public final class DdlSqlHandler implements ExportHandler {
                 sql.append(statement).append('\n');
             }
         }
-        return ExportViews.text("ddl.sql", sql.toString());
+        return sql.toString();
     }
 }

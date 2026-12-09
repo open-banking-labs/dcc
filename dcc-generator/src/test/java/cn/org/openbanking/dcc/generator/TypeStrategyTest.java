@@ -4,6 +4,8 @@ import cn.org.openbanking.dcc.domain.shared.DataType;
 import cn.org.openbanking.dcc.generator.dialect.PostgreSqlDialect;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Default strategies keep TypeMapping's output; an injected strategy replaces it. */
@@ -39,7 +41,7 @@ class TypeStrategyTest {
         };
         ArtifactGenerator generator = new ArtifactGenerator(
                 new ArtifactFormatRegistry(GeneratorFixture.handlers(templates, custom, openApiTypes)),
-                new PostgreSqlDialect());
+                new PostgreSqlDialect(), List.of(new DdlFormatHandler(templates)));
 
         String dto = generator.generate(fixture.input("customer"), Format.DTO).content();
         assertThat(dto).contains("CustomText mobile", "CustomText label").doesNotContain("String mobile");

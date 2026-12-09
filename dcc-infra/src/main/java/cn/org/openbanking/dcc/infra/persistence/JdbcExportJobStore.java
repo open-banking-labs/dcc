@@ -25,7 +25,7 @@ import java.util.UUID;
 public class JdbcExportJobStore implements ExportJobStore {
 
     private static final String COLUMNS =
-            "id, tenant_id, type, format, application_code, codes, all_scope, dialect_code, "
+            "id, tenant_id, type, format, application_code, codes, all_scope, dialect_code, baseline, "
                     + "status, file_name, error, created_at";
 
     private final JdbcTemplate jdbc;
@@ -44,12 +44,12 @@ public class JdbcExportJobStore implements ExportJobStore {
         }
         List<Object> values = values(job, tenant);
         int updated = jdbc.update("update export_job set type = ?, format = ?, application_code = ?, codes = ?, "
-                        + "all_scope = ?, dialect_code = ?, status = ?, file_name = ?, error = ? "
+                        + "all_scope = ?, dialect_code = ?, baseline = ?, status = ?, file_name = ?, error = ? "
                         + "where id = ? and tenant_id = ?",
                 values.get(2), values.get(3), values.get(4), values.get(5), values.get(6), values.get(7),
-                values.get(8), values.get(9), values.get(10), job.id(), tenant.value());
+                values.get(8), values.get(9), values.get(10), values.get(11), job.id(), tenant.value());
         if (updated == 0) {
-            jdbc.update("insert into export_job (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            jdbc.update("insert into export_job (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     values.toArray());
         }
         return job;
@@ -71,7 +71,7 @@ public class JdbcExportJobStore implements ExportJobStore {
         ExportScope scope = job.scope();
         return Arrays.asList(
                 job.id(), tenant.value(), job.type().name(), job.format().name(), scope.applicationCode(),
-                String.join("\n", scope.codes()), scope.all(), job.dialectCode(), job.status().name(),
+                String.join("\n", scope.codes()), scope.all(), job.dialectCode(), job.baseline(), job.status().name(),
                 job.fileName(), job.error(), Timestamp.from(job.createdAt()));
     }
 
@@ -86,6 +86,7 @@ public class JdbcExportJobStore implements ExportJobStore {
                 ExportFormat.valueOf(rs.getString("format")),
                 scope,
                 rs.getString("dialect_code"),
+                rs.getBoolean("baseline"),
                 ExportStatus.valueOf(rs.getString("status")),
                 rs.getString("file_name"),
                 rs.getString("error"),
