@@ -4,6 +4,16 @@ function uniqueCode(): string {
   return `e2e_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
 }
 
+test.beforeEach(async ({ page }) => {
+  const token = process.env.DCC_E2E_TOKEN
+  if (!token) return
+  await page.addInitScript((value) => {
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      localStorage.setItem('dcc.token', value)
+    }
+  }, token)
+})
+
 async function createConcept(page: Page, code: string): Promise<void> {
   await page.goto('/concepts')
   await expect(page.getByRole('heading', { name: '概念', level: 1 })).toBeVisible()
@@ -32,6 +42,23 @@ test('首页加载：侧边栏与标题可见', async ({ page }) => {
 test('创建概念：唯一编码创建后出现在列表', async ({ page }) => {
   const code = uniqueCode()
   await createConcept(page, code)
+})
+
+test('JWT 模式创建概念', async ({ page }) => {
+  const token = process.env.DCC_E2E_TOKEN
+  test.skip(!token, '需要设置 DCC_E2E_TOKEN')
+
+  const authHeaders: (string | undefined)[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/')) authHeaders.push(request.headers()['authorization'])
+  })
+
+  const code = uniqueCode()
+  await createConcept(page, code)
+
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('dcc.token'))).toBe(token)
+  expect(authHeaders.length).toBeGreaterThan(0)
+  expect(authHeaders.every((header) => header === `Bearer ${token}`)).toBe(true)
 })
 
 test('搜索：按唯一编码可搜到刚创建的概念', async ({ page }) => {

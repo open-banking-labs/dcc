@@ -108,10 +108,11 @@ export default function AdminPage() {
       cell: (invoice) => invoice.status === 'ISSUED'
         ? <Button
             variant="secondary"
+            title="仅用于演示的假支付"
             disabled={busy === `pay-${invoice.id}`}
             onClick={() => payInvoice(invoice)}
           >
-            {busy === `pay-${invoice.id}` ? '支付中…' : '支付'}
+            {busy === `pay-${invoice.id}` ? '模拟支付中…' : '模拟支付'}
           </Button>
         : '—',
     },

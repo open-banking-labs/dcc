@@ -5,7 +5,7 @@ const ERROR_LABELS: Record<string, string> = {
   NOT_FOUND: '未找到目标定义',
   CODE_DUPLICATE: '编码已存在',
   CONFLICT: '存在并发冲突',
-  UNAUTHORIZED: '未认证',
+  UNAUTHORIZED: '未登录或 token 失效',
   FORBIDDEN: '无权限',
   TENANT_INACTIVE: '租户已停用',
   QUOTA_EXCEEDED: '超出配额',
@@ -99,6 +99,11 @@ export function toQuery(params: Record<string, QueryValue>): string {
 const API_ROOT = '/api/v1'
 const ADMIN_ROOT = '/api/admin'
 
+function authorizationHeader(): Record<string, string> {
+  const token = typeof localStorage === 'undefined' ? null : localStorage.getItem('dcc.token')
+  return token?.trim() ? { Authorization: `Bearer ${token.trim()}` } : {}
+}
+
 export async function request<T>(path: string, init: RequestInit = {}, root: string = API_ROOT): Promise<T> {
   let response: Response
   try {
@@ -106,6 +111,7 @@ export async function request<T>(path: string, init: RequestInit = {}, root: str
       ...init,
       headers: {
         'Content-Type': 'application/json',
+        ...authorizationHeader(),
         ...init.headers,
       },
     })
@@ -124,6 +130,17 @@ export async function request<T>(path: string, init: RequestInit = {}, root: str
     } catch {
       // 非 JSON 响应交给 ApiError.from 作为原始文本展示
     }
+  }
+  if (response.status === 401) {
+    const apiError = ApiError.from(response.status, body, rawText)
+    // 401 只提示，不清空用户保存的 token（可能只需换一个有效 token）。
+    throw new ApiError({
+      code: 'UNAUTHORIZED',
+      message: '未登录或 token 失效',
+      details: apiError.details,
+      traceId: apiError.traceId,
+      status: response.status,
+    })
   }
   if (!response.ok) throw ApiError.from(response.status, body, rawText)
   return body as T

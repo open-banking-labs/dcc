@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
+import { useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Button, Field, TextInput } from './ui'
 
 const NAV_GROUPS = [
   {
@@ -44,6 +46,28 @@ export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation()
   const segments = location.pathname.split('/').filter(Boolean)
   const current = segments[0] ?? 'search'
+  const [tokenOpen, setTokenOpen] = useState(false)
+  const [tokenDraft, setTokenDraft] = useState('')
+
+  const openToken = () => {
+    setTokenDraft(localStorage.getItem('dcc.token') ?? '')
+    setTokenOpen(true)
+  }
+
+  const saveToken = (event: FormEvent) => {
+    event.preventDefault()
+    const token = tokenDraft.trim()
+    if (token) localStorage.setItem('dcc.token', token)
+    else localStorage.removeItem('dcc.token')
+    setTokenOpen(false)
+    window.location.reload()
+  }
+
+  const clearToken = () => {
+    localStorage.removeItem('dcc.token')
+    setTokenOpen(false)
+    window.location.reload()
+  }
 
   return (
     <div className="min-h-screen">
@@ -93,7 +117,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="ml-56 min-h-screen">
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-6 py-2 backdrop-blur">
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-6 py-2 backdrop-blur">
           <nav aria-label="面包屑" className="flex items-center gap-1.5 font-mono text-[11px] text-slate-500">
             <Link to="/" className="hover:text-blue-600">
               控制台
@@ -109,9 +133,47 @@ export function Layout({ children }: { children: ReactNode }) {
               </span>
             ))}
           </nav>
+          <Button onClick={openToken} title="设置 Bearer token（保存在 localStorage）">
+            Token
+          </Button>
         </header>
         <main className="mx-auto max-w-[1600px] px-6 py-5">{children}</main>
       </div>
+
+      {tokenOpen && (
+        <div
+          className="fixed inset-0 z-30 flex items-center justify-center bg-slate-900/40"
+          onClick={() => setTokenOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="token-dialog-title"
+            className="w-[min(90vw,28rem)] rounded-md border border-slate-200 bg-white p-4 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="token-dialog-title" className="text-sm font-semibold text-slate-900">Token</h2>
+            <p className="mt-1 text-[11px] leading-5 text-slate-500">
+              保存到 localStorage['dcc.token']；JWT 模式下作为 Bearer token 发送。
+            </p>
+            <form onSubmit={saveToken} className="mt-3">
+              <Field label="Bearer Token">
+                <TextInput
+                  value={tokenDraft}
+                  onChange={(event) => setTokenDraft(event.target.value)}
+                  placeholder="粘贴 JWT，留空并保存即清除"
+                  autoFocus
+                  className="font-mono text-[11px]"
+                />
+              </Field>
+              <div className="mt-4 flex justify-end gap-2">
+                <Button onClick={clearToken}>清除</Button>
+                <Button type="submit" variant="primary">保存并刷新</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
