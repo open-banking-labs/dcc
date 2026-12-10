@@ -11,7 +11,7 @@ import java.util.List;
 
 /** REST view of the tenant's DDL migration history; reads the shared app use case. */
 @RestController
-@RequestMapping("/api/v1/ddl-scripts")
+@RequestMapping(ApiPaths.V1 + "/ddl-scripts")
 public final class DdlScriptController {
 
     private final DdlScriptUseCase scripts;

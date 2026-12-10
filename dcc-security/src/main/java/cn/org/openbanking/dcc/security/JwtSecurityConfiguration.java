@@ -94,6 +94,7 @@ public class JwtSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/error").permitAll()
                         .requestMatchers(PUBLIC_ROUTES.toArray(String[]::new)).permitAll()
+                        // Prefixes mirror ApiPaths (dcc-adapter-web); update both per ADR-0014.
                         .requestMatchers("/api/admin", "/api/admin/**").hasAuthority("DCC_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/change-requests/*/approve",
                                 "/api/v1/change-requests/*/reject").hasAuthority("DCC_ADMIN")

@@ -102,3 +102,10 @@ dcc-data*.trace.db
 node_modules/
 dcc-console/dist/
 dcc-bootstrap/src/main/resources/static/
+
+# Local verification environment (th0): dependency cache, run scripts, seeded demo data
+/.m2repo/
+/.npm-cache/
+/run/
+/testdata/
+/.dsh-*

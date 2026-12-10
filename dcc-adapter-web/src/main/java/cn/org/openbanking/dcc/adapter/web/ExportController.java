@@ -26,7 +26,7 @@ import java.util.UUID;
 
 /** REST-only export entry point; every operation delegates to the shared ExportUseCase. */
 @RestController
-@RequestMapping("/api/v1/exports")
+@RequestMapping(ApiPaths.V1 + "/exports")
 public final class ExportController {
 
     private final ExportUseCase exports;

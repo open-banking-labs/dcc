@@ -24,7 +24,7 @@ import java.net.URI;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping(ApiPaths.V1)
 public final class DefinitionController {
 
     private final ApplyUseCase apply;

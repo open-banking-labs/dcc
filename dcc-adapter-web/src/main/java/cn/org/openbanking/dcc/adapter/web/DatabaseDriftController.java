@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** REST entry point for the shared database drift use case. MCP deliberately has no equivalent. */
 @RestController
-@RequestMapping("/api/v1/drift")
+@RequestMapping(ApiPaths.V1 + "/drift")
 public final class DatabaseDriftController {
 
     private final DatabaseDriftUseCase drift;
