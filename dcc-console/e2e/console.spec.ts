@@ -135,6 +135,77 @@ async function preparePendingChangeRequest(page: Page): Promise<PendingChangeFix
   return { entityCode, changeRequestId: applied.changeRequestId as string }
 }
 
+/**
+ * Materializes HASH(4), extends the entity to 1.1.0 and materializes HASH(8).
+ * PostgreSQL cannot repartition HASH in place, so the second script is a review plan.
+ */
+async function prepareRequiresReviewScript(page: Page): Promise<{
+  applicationCode: string
+  targetName: string
+}> {
+  const entityCode = uniqueCode()
+  const applicationCode = 'e2e_app'
+  const targetName = `${entityCode}_target`
+  await apiCall(page, 'POST', '/concepts', {
+    code: entityCode, name: `E2E ${entityCode}`, definition: 'E2E 自动创建的概念',
+  })
+  const identityDictionary = `${entityCode}.id_dict`
+  const noteDictionary = `${entityCode}.note_dict`
+  await apiCall(page, 'POST', '/dictionaries', {
+    code: identityDictionary, name: `E2E ${entityCode} ID`, dataType: 'UUID',
+    required: true, sensitivity: 'INTERNAL',
+  })
+  await apiCall(page, 'POST', '/dictionaries', {
+    code: noteDictionary, name: `E2E ${entityCode} Note`, dataType: 'STRING',
+    length: 64, sensitivity: 'INTERNAL',
+  })
+  await apiCall(page, 'POST', '/entities', {
+    code: entityCode,
+    conceptCode: entityCode,
+    name: `E2E ${entityCode}`,
+    version: '1.0.0',
+    fields: [{
+      code: `${entityCode}.id`, name: 'ID', dictionaryCode: identityDictionary,
+      required: true, identity: true, sensitivity: 'INTERNAL',
+    }],
+  })
+  await apiCall(page, 'POST', '/materializations', {
+    entityCode,
+    entityVersion: '1.0.0',
+    applicationCode,
+    targetKind: 'TABLE',
+    targetName,
+    dialectCode: 'POSTGRESQL',
+    fieldMappings: [{ fieldCode: `${entityCode}.id`, targetField: 'id' }],
+    placement: { partitioning: { keyField: `${entityCode}.id`, type: 'HASH', count: 4 } },
+  })
+
+  const extended = await apiCall<{ version: string; status: string }>(page, 'POST', '/entities', {
+    code: entityCode,
+    conceptCode: entityCode,
+    baseVersion: '1.0.0',
+    mode: 'EXTEND',
+    message: 'e2e: add optional note field for requiresReview script',
+    addFields: [{
+      code: `${entityCode}.note`, name: 'Note', dictionaryCode: noteDictionary,
+      required: false, sensitivity: 'INTERNAL',
+    }],
+  })
+  expect(extended.version).toBe('1.1.0')
+
+  await apiCall(page, 'POST', '/materializations', {
+    entityCode,
+    entityVersion: '1.1.0',
+    applicationCode,
+    targetKind: 'TABLE',
+    targetName,
+    dialectCode: 'POSTGRESQL',
+    fieldMappings: [{ fieldCode: `${entityCode}.id`, targetField: 'id' }],
+    placement: { partitioning: { keyField: `${entityCode}.id`, type: 'HASH', count: 8 } },
+  })
+  return { applicationCode, targetName }
+}
+
 test('首页加载：侧边栏与标题可见', async ({ page }) => {
   await page.goto('/')
 
@@ -320,6 +391,33 @@ test('错误态：API 返回 500 时显示可读错误提示且页面不白屏',
   await expect(alert).toContainText('INTERNAL_ERROR')
   await expect(alert).toContainText('变更请求服务暂时不可用')
   await expect(alert).toContainText('HTTP 500')
+})
+
+test('迁移历史：需人工复核脚本显示徽章并可打开 SQL', async ({ page }) => {
+  const { applicationCode, targetName } = await prepareRequiresReviewScript(page)
+
+  await page.goto('/ddl-scripts')
+  await expect(page).toHaveURL(/\/ddl-scripts$/)
+  await expect(page.getByRole('heading', { name: '迁移历史', level: 1 })).toBeVisible()
+  await expect(page.getByRole('navigation').getByRole('link', { name: '迁移历史' })).toBeVisible()
+
+  await page.getByRole('combobox', { name: '应用' }).click()
+  await page.getByRole('option', { name: applicationCode }).click()
+  await page.getByLabel('目标引用').fill(targetName)
+  await page.getByLabel('只看需人工复核').check()
+
+  const row = page.getByRole('row')
+    .filter({ hasText: targetName })
+    .filter({ hasText: '需人工复核' })
+  await expect(row).toBeVisible()
+  await expect(row).toContainText('V002')
+  await expect(row).toContainText('1.0.0 → 1.1.0')
+
+  await row.getByRole('button', { name: '查看脚本' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('-- requires-review: HASH 分区数变化 4 -> 8')
+  await expect(dialog.getByRole('button', { name: '复制' })).toBeVisible()
 })
 
 test('运营台：可打开并显示租户列表表头', async ({ page }) => {

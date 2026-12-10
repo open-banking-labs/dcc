@@ -44,16 +44,18 @@ class DdlScriptRestTest {
     void listsStoredScriptsWithVersionChecksumAndTime() throws Exception {
         String target = "crm.rest_" + UUID.randomUUID().toString().substring(0, 8);
         DdlScript script = DdlScript.create(UUID.randomUUID(), tenants.current(), "crm", target, "customer",
-                null, "1.1.0", "V001", "CREATE: CREATE TABLE crm.customer", "POSTGRESQL",
-                "CREATE TABLE crm.customer ();", Instant.parse("2026-12-09T10:00:00Z"));
+                null, "1.1.0", "V001", "ALTER: HASH 分区数 4 -> 8 需人工复核", "POSTGRESQL",
+                "-- requires-review: HASH 分区数变化 4 -> 8\n", Instant.parse("2026-12-09T10:00:00Z"), true);
         store.save(script);
 
         mvc.perform(get("/api/v1/ddl-scripts").param("applicationCode", "crm").param("targetRef", target))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].scriptVersion").value("V001"))
-                .andExpect(jsonPath("$[0].description").value("CREATE: CREATE TABLE crm.customer"))
+                .andExpect(jsonPath("$[0].description").value("ALTER: HASH 分区数 4 -> 8 需人工复核"))
                 .andExpect(jsonPath("$[0].toVersion").value("1.1.0"))
+                .andExpect(jsonPath("$[0].script").value("-- requires-review: HASH 分区数变化 4 -> 8\n"))
+                .andExpect(jsonPath("$[0].requiresReview").value(true))
                 .andExpect(jsonPath("$[0].checksum").value(script.checksum()))
                 .andExpect(jsonPath("$[0].createdAt").exists());
 

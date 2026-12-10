@@ -10,6 +10,7 @@ import EntityDetailPage from './pages/entities/EntityDetailPage'
 import MaterializationsPage from './pages/materializations/MaterializationsPage'
 import GeneratePage from './pages/generate/GeneratePage'
 import ExportsPage from './pages/exports/ExportsPage'
+import DdlScriptsPage from './pages/ddl-scripts/DdlScriptsPage'
 import ImpactPage from './pages/impact/ImpactPage'
 import QualityRulesPage from './pages/governance/QualityRulesPage'
 import ChangeRequestsPage from './pages/governance/ChangeRequestsPage'
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/materializations" element={<MaterializationsPage />} />
         <Route path="/generate" element={<GeneratePage />} />
         <Route path="/exports" element={<ExportsPage />} />
+        <Route path="/ddl-scripts" element={<DdlScriptsPage />} />
         <Route path="/impact" element={<ImpactPage />} />
         <Route path="/quality-rules" element={<QualityRulesPage />} />
         <Route path="/change-requests" element={<ChangeRequestsPage />} />

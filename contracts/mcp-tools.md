@@ -1,10 +1,10 @@
 # MCP 工具契约
 
 > 状态：v2 草案
-> 更新：2026-12-09
+> 更新：2026-12-10
 > 工具名不带前缀，命名空间由 server 承担。所有工具与 REST 共用 `dcc-app` 的同一用例。
 > 工具由 `DccTool` bean 注册：新增工具只需在 `dcc-adapter-mcp` 增加一个 `@Component`，`McpToolRegistry` 自动收集并注册。
-> Resource 由 `McpResourceRegistry` 注册为 MCP Resource Template；Prompt 由 `McpPromptRegistry` 收集 `DccPrompt` bean 后注册。两者都由 Spring AI 2.1 的 server 自动装配收集。
+> Resource 由 `McpResourceRegistry` 注册为 MCP Resource Template；Prompt 由 `McpPromptRegistry` 收集 `DccPrompt` bean 后注册；Completion 由 `McpCompletionRegistry` 生成 `SyncCompletionSpecification` 后注册。三者都由 Spring AI 2.1 的 server 自动装配收集。
 
 ## 0. 设计规则
 
@@ -267,13 +267,13 @@
 
 只读、按 URI 定位、可缓存。返回体遵守引用展开与体积上限。
 
-**实现状态（2026-12-09）**：6 个参数化 URI 已实现，以 MCP Resource Template 注册；`resources/templates/list` 返回 6 项，`resources/read` 按模板匹配。`meta://dictionary/{group}` 未实现（规划中）。
+**实现状态（2026-12-10）**：7 个参数化 URI 已实现，以 MCP Resource Template 注册；`resources/templates/list` 返回 7 项，`resources/read` 按模板匹配。
 
 | URI | 内容 | 状态 |
 |---|---|---|
 | `meta://concept/{code}` | 概念 + 别名 + 引用计数 | 已实现 |
 | `meta://dictionary/{code}` | 字典项完整定义 | 已实现 |
-| `meta://dictionary/{group}` | 分组摘要列表 | 未实现（规划中） |
+| `meta://dictionary/{group}` | 分组摘要列表 | 已实现 |
 | `meta://entity/{code}@{version}` | 实体完整定义，字段内联字典项 | 已实现 |
 | `meta://entity/{code}/fields` | 仅字段列表 | 已实现 |
 | `meta://table/{application}/{name}` | 载体表结构 | 已实现 |
@@ -283,7 +283,9 @@
 
 - 返回 `mimeType` 固定为 `application/json`。实体与载体资源中的字段内联所引用字典项的 `code`、`dataType`、`required`、`length`、`precision`、`scale`、`pattern`、`enumValues`、`sensitivity`，调用方不再二次查询字典。
 - `meta://concept/{code}` 与 `meta://dictionary/{code}` 的 `usageCount` 来自真实引用计数。
-- 单条正文超过 32KB 时返回截断信封 `{truncated:true, uri, message, excerpt}`；`message` 指向更细粒度的子资源 URI（如 `meta://entity/{code}/fields`），不会返回半截非法 JSON。
+- **字典分组**：group 是字典 code 第一个 `.` 之前的部分（`phone.mobile` → `phone`）；code 不含 `.` 时 group 就是 code 本身。返回体为 `{group, items:[{code,name,dataType,length,precision,scale,required,pattern,enumValues,sensitivity,status}]}`，`items` 按 `code` 升序，包含该分组的全部状态（DRAFT/ACTIVE/DEPRECATED）。
+- `meta://dictionary/{code}` 与 `meta://dictionary/{group}` 共享同一 URI 形状，因此 `resources/read` 按值判定：先按字典 code 精确查找，命中返回字典项完整定义；未命中则按 group 解释。两者都不命中返回 `-32002`。`items: []` 是合法的空分组载荷；由于分组由已有 code 派生，当前数据下空分组等价于分组不存在（`-32002`）。
+- 单条正文超过 32KB 时返回截断信封 `{truncated:true, uri, message, excerpt}`；`message` 指向更细粒度的子资源 URI（如 `meta://entity/{code}/fields`），不会返回半截非法 JSON。分组列表同样受该预算约束。
 - 模板不匹配或对象不存在均返回 JSON-RPC `-32002`（`RESOURCE_NOT_FOUND`）；模板命中但参数非法返回 `-32602`（`INVALID_PARAMS`）。
 - 参数化 URI 属于 MCP 的 `resources/templates/list`，因此 `resources/list` 只列出无参数资源，当前为空；这不是能力缺失。
 - Resource 不提供写操作；写一律走 Tool。
@@ -304,7 +306,33 @@
 
 ## 4. Completion
 
-未实现（规划中）。目标是对 `concept`、`field`、`entity` 三类 code 提供补全候选，数据来自 `search` 的轻量索引。
+**实现状态（2026-12-10）**：已实现。`initialize` 声明的 capabilities 包含 `completions`；`completion/complete` 对下列引用返回候选。
+
+SDK 依据（`io.modelcontextprotocol.sdk:mcp-core:2.2.0`，经 jar 校验）：
+
+- `McpSchema.CompleteRequest` / `CompleteResult` / `CompleteReference`（`PromptReference`、`ResourceReference`）。
+- `McpServerFeatures.SyncCompletionSpecification(referenceKey, completionHandler)`。
+- `McpServer.SyncSpecification.completions(List<SyncCompletionSpecification>)`。
+- `McpSyncServer` **没有** `addCompletion`；编程式注册走 Spring AI 2.1 自动装配收集的 `List<SyncCompletionSpecification>` bean，与 Resource Template、Prompt 的注册方式一致。
+
+支持的引用与参数：
+
+| ref | argument | 候选 |
+|---|---|---|
+| prompt `generate-table` | `entityCode` | 实体 code |
+| prompt `generate-table`、`review-change` | `applicationCode` | 已物化应用 code |
+| resource `meta://concept/{code}` | `code` | 概念 code |
+| resource `meta://dictionary/{code}` | `code` | 字典 code |
+| resource `meta://dictionary/{group}` | `group` | 字典分组（code 首个 `.` 之前的部分） |
+| resource `meta://entity/{code}@{version}`、`meta://entity/{code}/fields` | `code` | 实体 code |
+| resource `meta://table/{application}/{name}`、`meta://api/{application}/{code}` | `application` | 已物化应用 code |
+
+规则：
+
+- 前缀过滤大小写不敏感；结果按 code 升序；每次最多返回 100 个。`completion.total` 是过滤后的总数，`completion.hasMore` 表示是否被 100 截断。
+- 无匹配返回 `completion.values: []`，不是错误；未覆盖的参数名或引用类型同样返回空候选。
+- 候选来自与 Tool 相同的租户内读模型：concept/dictionary/entity 的 search，application 来自已物化载体；不新增索引或缓存。
+- **URI 形状冲突**：`meta://dictionary/{code}` 与 `meta://dictionary/{group}` 都能匹配任意单段 URI。SDK 解析 `ref/resource` 时会把引用模板本身与已注册模板匹配并取第一个命中，可能把 group 引用按 code 模板校验而误报 `-32602`。`dcc-adapter-mcp` 因此通过 `McpSyncServerCustomizer` 安装 `DccUriTemplateManagerFactory`：只有引用模板与注册模板的变量名完全一致时才视为模板匹配；具体 URI 的读取与订阅仍走 SDK 默认匹配。
 
 ## 5. 与 REST 的对应
 

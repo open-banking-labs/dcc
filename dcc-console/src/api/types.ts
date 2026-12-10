@@ -257,6 +257,22 @@ export interface ExportCatalog {
   counts: { dictionaries: number; entities: number; apis: number }
 }
 
+/** GET /api/v1/ddl-scripts 的只读迁移历史条目。 */
+export interface DdlScript {
+  scriptVersion: string
+  description: string
+  applicationCode: string
+  targetRef: string
+  entityCode: string
+  fromVersion: string | null
+  toVersion: string
+  dialectCode: string
+  script: string
+  checksum: string
+  requiresReview: boolean
+  createdAt: string
+}
+
 export interface ExportCreateRequest {
   type: string
   format: string

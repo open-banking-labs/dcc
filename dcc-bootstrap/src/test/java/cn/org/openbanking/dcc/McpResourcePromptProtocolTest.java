@@ -13,12 +13,17 @@ import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTranspor
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpSchema.CompleteRequest;
+import io.modelcontextprotocol.spec.McpSchema.CompleteRequest.CompleteArgument;
+import io.modelcontextprotocol.spec.McpSchema.CompleteResult;
 import io.modelcontextprotocol.spec.McpSchema.GetPromptRequest;
 import io.modelcontextprotocol.spec.McpSchema.GetPromptResult;
 import io.modelcontextprotocol.spec.McpSchema.Prompt;
 import io.modelcontextprotocol.spec.McpSchema.PromptMessage;
+import io.modelcontextprotocol.spec.McpSchema.PromptReference;
 import io.modelcontextprotocol.spec.McpSchema.ReadResourceRequest;
 import io.modelcontextprotocol.spec.McpSchema.ReadResourceResult;
+import io.modelcontextprotocol.spec.McpSchema.ResourceReference;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import io.modelcontextprotocol.spec.McpSchema.TextResourceContents;
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +38,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,6 +62,7 @@ class McpResourcePromptProtocolTest {
     private static final List<String> RESOURCE_TEMPLATES = List.of(
             "meta://concept/{code}",
             "meta://dictionary/{code}",
+            "meta://dictionary/{group}",
             "meta://entity/{code}@{version}",
             "meta://entity/{code}/fields",
             "meta://table/{application}/{name}",
@@ -100,7 +107,7 @@ class McpResourcePromptProtocolTest {
     }
 
     @Test
-    void resourceTemplatesExposeTheSixContractUris() {
+    void resourceTemplatesExposeTheSevenContractUris() {
         List<McpSchema.ResourceTemplate> templates = client.listResourceTemplates().resourceTemplates();
 
         assertThat(templates).extracting(McpSchema.ResourceTemplate::uriTemplate)
@@ -113,6 +120,7 @@ class McpResourcePromptProtocolTest {
         assertThat(client.listResources().resources()).isEmpty();
         assertThat(client.getServerCapabilities().resources()).isNotNull();
         assertThat(client.getServerCapabilities().prompts()).isNotNull();
+        assertThat(client.getServerCapabilities().completions()).isNotNull();
     }
 
     @Test
@@ -152,6 +160,125 @@ class McpResourcePromptProtocolTest {
         assertThat(body.get("code").asText()).isEqualTo(seed.entity());
         assertThat(body.get("fields").isArray()).isTrue();
         assertThat(body.get("fields").get(0).get("dictionary").get("pattern").isNull()).isTrue();
+    }
+
+    @Test
+    void readingADictionaryGroupReturnsItsItems() throws Exception {
+        apply.execute(new ApplyUseCase.Command(MetadataKind.DICTIONARY,
+                Map.of("code", "phone.mobile", "name", "手机号", "dataType", "STRING", "length", 32,
+                        "required", true, "sensitivity", "CONFIDENTIAL"),
+                ApplyMode.CREATE, "test: seed dictionary group"));
+        publish.execute(MetadataKind.DICTIONARY, "phone.mobile");
+
+        ReadResourceResult result = client.readResource(new ReadResourceRequest(
+                "meta://dictionary/phone"));
+
+        JsonNode body = json.readTree(((TextResourceContents) result.contents().get(0)).text());
+        assertThat(body.get("group").asText()).isEqualTo("phone");
+        assertThat(body.get("items").isArray()).isTrue();
+
+        List<String> codes = new ArrayList<>();
+        body.get("items").forEach(item -> codes.add(item.get("code").asText()));
+        assertThat(codes).isSorted().contains("phone.mobile");
+
+        JsonNode mobile = null;
+        for (JsonNode item : body.get("items")) {
+            if ("phone.mobile".equals(item.get("code").asText())) {
+                mobile = item;
+            }
+        }
+        assertThat(mobile).isNotNull();
+        assertThat(mobile.get("name").asText()).isEqualTo("手机号");
+        assertThat(mobile.get("dataType").asText()).isEqualTo("STRING");
+        assertThat(mobile.get("length").asInt()).isEqualTo(32);
+        assertThat(mobile.get("required").asBoolean()).isTrue();
+        assertThat(mobile.get("enumValues").isArray()).isTrue();
+        assertThat(mobile.get("sensitivity").asText()).isEqualTo("CONFIDENTIAL");
+        assertThat(mobile.get("status").asText()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void anExactDictionaryCodeWinsOverItsGroup() throws Exception {
+        Seeded seed = seedEntity();
+
+        ReadResourceResult result = client.readResource(new ReadResourceRequest(
+                "meta://dictionary/" + seed.dictionary()));
+
+        JsonNode body = json.readTree(((TextResourceContents) result.contents().get(0)).text());
+        assertThat(body.get("kind").asText()).isEqualTo("DICTIONARY");
+        assertThat(body.get("code").asText()).isEqualTo(seed.dictionary());
+        assertThat(body.get("dataType").asText()).isEqualTo("STRING");
+    }
+
+    @Test
+    void missingDictionaryGroupIsResourceNotFound() {
+        assertThatThrownBy(() -> client.readResource(new ReadResourceRequest(
+                "meta://dictionary/absentgroup" + suffix())))
+                .isInstanceOf(McpError.class)
+                .satisfies(error -> assertThat(((McpError) error).getJsonRpcError().code())
+                        .isEqualTo(McpSchema.ErrorCodes.RESOURCE_NOT_FOUND));
+    }
+
+    @Test
+    void completionReturnsEntityCandidatesForPromptEntityCode() {
+        Seeded seed = seedEntity();
+
+        CompleteResult result = completePrompt("generate-table", "entityCode", seed.entity());
+
+        assertThat(result.completion().values()).contains(seed.entity());
+        assertThat(result.completion().hasMore()).isFalse();
+
+        CompleteResult none = completePrompt("generate-table", "entityCode", "zz-absent-" + suffix());
+        assertThat(none.completion().values()).isEmpty();
+    }
+
+    @Test
+    void completionReturnsDictionaryCodesAndGroupsForResourceTemplates() {
+        Seeded seed = seedEntity();
+
+        CompleteResult codes = completeResource("meta://dictionary/{code}", "code", seed.dictionary());
+        assertThat(codes.completion().values()).contains(seed.dictionary());
+
+        CompleteResult groups = completeResource("meta://dictionary/{group}", "group", "pho");
+        assertThat(groups.completion().values()).contains("phone");
+    }
+
+    @Test
+    void completionReturnsEntityCodesForEntityResourceTemplates() {
+        Seeded seed = seedEntity();
+
+        assertThat(completeResource("meta://entity/{code}@{version}", "code", seed.entity())
+                .completion().values()).contains(seed.entity());
+        assertThat(completeResource("meta://entity/{code}/fields", "code", seed.entity())
+                .completion().values()).contains(seed.entity());
+    }
+
+    @Test
+    void completionReturnsApplicationCodesForPromptAndResourceTemplates() {
+        Seeded seed = seedEntity();
+        String application = "crm." + seed.id();
+        map.execute(new MapUseCase.Command(seed.entity(), "1.0.0", application, TargetKind.TABLE,
+                "customer_" + seed.id(),
+                List.of(new MapUseCase.MappingCommand(seed.mobileField(), "mobile", null, null, null,
+                        Masking.PARTIAL, false)),
+                List.of(), "POSTGRESQL"));
+
+        assertThat(completePrompt("review-change", "applicationCode", application)
+                .completion().values()).contains(application);
+        assertThat(completeResource("meta://table/{application}/{name}", "application", application)
+                .completion().values()).contains(application);
+        assertThat(completeResource("meta://api/{application}/{code}", "application", application)
+                .completion().values()).contains(application);
+    }
+
+    private CompleteResult completePrompt(String prompt, String argument, String value) {
+        return client.completeCompletion(new CompleteRequest(new PromptReference(prompt),
+                new CompleteArgument(argument, value)));
+    }
+
+    private CompleteResult completeResource(String template, String argument, String value) {
+        return client.completeCompletion(new CompleteRequest(new ResourceReference(template),
+                new CompleteArgument(argument, value)));
     }
 
     @Test

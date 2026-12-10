@@ -3,6 +3,7 @@ import type {
   ApplyResponse,
   ChangeRequestResponse,
   ConceptRequest,
+  DdlScript,
   ExportCatalog,
   ExportCreateRequest,
   ExportJob,
@@ -118,6 +119,10 @@ export const api = {
 
   downloadExport(id: string): Promise<Blob> {
     return downloadRequest(`/exports/${encodeURIComponent(id)}/file`)
+  },
+
+  listDdlScripts(applicationCode = '', targetRef = ''): Promise<DdlScript[]> {
+    return request<DdlScript[]>(`/ddl-scripts${toQuery({ applicationCode, targetRef })}`)
   },
 
   impact(kind: Kind, code: string, change: string): Promise<ImpactResponse> {

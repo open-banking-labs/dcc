@@ -114,6 +114,12 @@ class AuthSecurityTest {
     }
 
     @Test
+    void migrationHistorySpaRouteIsPublicInJwtMode() throws Exception {
+        mvc.perform(get("/ddl-scripts"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void readerCanListConceptsButCannotCreate() throws Exception {
         mvc.perform(get("/api/v1/concepts")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token(TENANT, "DCC_READER"))))

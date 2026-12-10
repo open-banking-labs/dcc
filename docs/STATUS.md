@@ -15,7 +15,7 @@
 | DDL 版本管理 | 可用 | V001/V002… 迁移脚本；ALTER 增删改字段；导出 zip |
 | 分库分表/分区 | 可用 | 分片展开 N 表；PG/MySQL/Oracle 原生分区；主键/HASH 分区/缩容生成脚本或复核计划 |
 | REST `/api/v1` | 可用 | 控制器测试 + 真实 HTTP 冒烟 |
-| MCP `/mcp`（10 个工具 + 6 个 Resource 模板 + 2 个 Prompt） | 可用 | 真实 MCP 客户端握手与调用：tools/list、resources/templates/list、resources/read、prompts/list、prompts/get；未知 URI 返回 -32002 |
+| MCP `/mcp`（10 个工具 + 7 个 Resource 模板 + 2 个 Prompt + Completion） | 可用 | 真实 MCP 客户端握手与调用：tools/list、resources/templates/list、resources/read（含 `meta://dictionary/{group}`）、prompts/list、prompts/get、completion/complete；未知 URI 返回 -32002；Completion 前缀过滤、空结果与 100 上限 |
 | 控制台（14 个页面 + Vitest 7 个单测） | 可用 | `npm run build`、`npm test`、Playwright |
 | 质量规则 CRUD 与求值 | 可用 | 真实 HTTP：规则阻断 DDL 生成 |
 | 发布与变更审批 | 可用 | 真实 HTTP：publish → breaking → approve → 2.0.0 |
@@ -33,19 +33,19 @@
 
 - 本机：概念 → 字典 → 实体 → 物化 → DDL 生成，REST 与 MCP 均通过；`usageCount` 与 `impact` 正确；发布 → 破坏性变更 → 审批 → 2.0.0。
 - 本机 MCP：`meta://entity/{code}@{version}` 读取返回内联字典项的字段；`meta://table/{application}/{name}` 返回列、映射与 artifact 指纹；`generate-table`、`review-change` 可列举并取回。
+- 本机 MCP 资源与补全：`meta://dictionary/phone` 返回 `phone.mobile` 等分组项；`completion/complete` 对 prompt 的 `entityCode`/`applicationCode` 与资源模板的 `code`/`group`/`application` 返回前缀候选，无匹配返回空列表。
 - 首尔机（Docker + Postgres）：Go CLI 通过 MCP 完成 map 与 generate，artifact 落库可查；控制台首页 200。
 
 ## 测试与验证
 
-- 后端：335 个测试，0 失败；其中 2 个 Postgres 用例在无 `DCC_TEST_PG_URL` 时跳过，CI 的 `postgres` job 会真跑。
+- 后端：350 个测试，0 失败；其中 2 个 Postgres 用例在无 `DCC_TEST_PG_URL` 时跳过，CI 的 `postgres` job 会真跑。
 - 前端：Vitest 7 个单测；Playwright 10 条 E2E（dev 与 jwt 模式均通过）。
 - 真库：Flyway V1–V12、分片/分区 baseline、ALTER 在 PostgreSQL 16 上实际执行通过。
 
 ## 已知缺口
 
 1. **真实支付渠道**：只有 `PaymentGateway` 端口 + fake 实现；接真实渠道时需另写实现。
-2. **MCP Completion 与 `meta://dictionary/{group}`**：契约中已标注“未实现（规划中）”。
-3. **复杂 DDL 变更**：主键/HASH 分区/缩容可生成脚本或复核计划，但破坏性重分布仍需人工执行。
+2. **复杂 DDL 变更**：主键/HASH 分区/缩容可生成脚本或复核计划，但破坏性重分布仍需人工执行。
 
 ## 怎么跑
 

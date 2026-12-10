@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../../api/endpoints'
 import type { ExportJob } from '../../api/types'
 import { ApiErrorView } from '../../components/ApiError'
@@ -15,6 +16,17 @@ function makeColumns(onDownload: DownloadHandler): Column<ExportJob>[] {
     { header: '类型', cell: (job) => label(job.type, TYPE_LABELS) },
     { header: '格式', cell: (job) => <Badge tone="slate">{label(job.format, FORMAT_LABELS)}</Badge> },
     { header: '范围摘要', cell: (job) => <span className="text-[11px] text-muted-foreground">{scopeSummary(job)}</span> },
+    {
+      header: '迁移历史',
+      cell: (job) => job.type === 'DDL' ? (
+        <Link
+          to={`/ddl-scripts${job.applicationCode ? `?applicationCode=${encodeURIComponent(job.applicationCode)}` : ''}`}
+          className="whitespace-nowrap text-xs text-primary hover:underline"
+        >
+          查看迁移历史
+        </Link>
+      ) : <span className="text-xs text-muted-foreground">—</span>,
+    },
     { header: '状态', cell: (job) => <Badge tone={STATUS_TONES[job.status] ?? 'slate'}>{job.status}</Badge> },
     {
       header: '创建时间',

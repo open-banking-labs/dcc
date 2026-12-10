@@ -6,6 +6,8 @@ import cn.org.openbanking.dcc.app.list.ListUseCase;
 import cn.org.openbanking.dcc.client.DescribeResponse;
 import cn.org.openbanking.dcc.domain.artifact.Artifact;
 import cn.org.openbanking.dcc.domain.artifact.ArtifactStore;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryItem;
+import cn.org.openbanking.dcc.domain.catalog.DictionaryRepository;
 import cn.org.openbanking.dcc.domain.materialize.FieldMapping;
 import cn.org.openbanking.dcc.domain.materialize.Materialization;
 import cn.org.openbanking.dcc.domain.materialize.MaterializationStore;
@@ -60,16 +62,19 @@ public final class McpResourceRegistry {
 
     private final DescribeUseCase describe;
     private final ListUseCase list;
+    private final DictionaryRepository dictionaries;
     private final MaterializationStore materializations;
     private final ArtifactStore artifacts;
     private final McpProtocolMapper mapper;
     private final JsonMapper json;
     private final List<DccResource> resources;
 
-    public McpResourceRegistry(DescribeUseCase describe, ListUseCase list, MaterializationStore materializations,
-                               ArtifactStore artifacts, McpProtocolMapper mapper, JsonMapper json) {
+    public McpResourceRegistry(DescribeUseCase describe, ListUseCase list, DictionaryRepository dictionaries,
+                               MaterializationStore materializations, ArtifactStore artifacts,
+                               McpProtocolMapper mapper, JsonMapper json) {
         this.describe = describe;
         this.list = list;
+        this.dictionaries = dictionaries;
         this.materializations = materializations;
         this.artifacts = artifacts;
         this.mapper = mapper;
@@ -78,7 +83,11 @@ public final class McpResourceRegistry {
                         new DccResource("meta://concept/{code}", "concept", "概念",
                                 "概念本体、别名与真实引用计数。", this::concept),
                         new DccResource("meta://dictionary/{code}", "dictionary", "字典项",
-                                "字典项完整定义：类型、长度、精度、模式、枚举与敏感级别。", this::dictionary),
+                                "字典项完整定义：类型、长度、精度、模式、枚举与敏感级别。",
+                                this::dictionaryOrGroup),
+                        new DccResource("meta://dictionary/{group}", "dictionary-group", "字典分组",
+                                "同一分组（code 首个点之前的部分）的字典项摘要列表，按 code 排序。",
+                                this::dictionaryOrGroup),
                         new DccResource("meta://entity/{code}@{version}", "entity", "实体版本",
                                 "实体完整定义；字段内联所引用字典项的 dataType 与约束。", this::entity),
                         new DccResource("meta://entity/{code}/fields", "entity-fields", "实体字段",
@@ -168,6 +177,65 @@ public final class McpResourceRegistry {
         }
         view.put("usageCount", usage(list.dictionaries(code, ListUseCase.MAX_LIMIT), code));
         return json.writeValueAsString(view);
+    }
+
+    /**
+     * Both {@code meta://dictionary/{code}} and {@code meta://dictionary/{group}} share one URI
+     * shape, so the concrete value decides: an exact code wins, otherwise the value is a group.
+     */
+    private String dictionaryOrGroup(String uri) {
+        String value = capture(uri, DICTIONARY, "meta://dictionary/{code}")[0];
+        if (dictionaries.findByCode(new Code(value)).isPresent()) {
+            return dictionary(uri);
+        }
+        return dictionaryGroup(value);
+    }
+
+    private String dictionaryGroup(String group) {
+        List<DictionaryItem> items = itemsOfGroup(group, dictionaries.search("", Integer.MAX_VALUE));
+        if (items.isEmpty()) {
+            throw new NotFoundException("Dictionary group not found: " + group);
+        }
+        return json.writeValueAsString(groupView(group, items));
+    }
+
+    /** A dictionary group is the part of the code before its first dot; a dotless code is its own group. */
+    static String groupOf(String code) {
+        int dot = code.indexOf('.');
+        return dot < 0 ? code : code.substring(0, dot);
+    }
+
+    static List<DictionaryItem> itemsOfGroup(String group, List<DictionaryItem> items) {
+        return items.stream()
+                .filter(item -> groupOf(item.code().value()).equals(group))
+                .sorted(Comparator.comparing(item -> item.code().value()))
+                .toList();
+    }
+
+    /** Group payload from the contract; an empty item list stays a valid {@code {group, items:[]}} body. */
+    static Map<String, Object> groupView(String group, List<DictionaryItem> items) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("group", group);
+        view.put("items", items.stream().map(McpResourceRegistry::dictionaryItem).toList());
+        return view;
+    }
+
+    private static Map<String, Object> dictionaryItem(DictionaryItem item) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("code", item.code().value());
+        view.put("name", item.name());
+        view.put("dataType", item.dataType().name());
+        view.put("length", item.length());
+        view.put("precision", item.precision());
+        view.put("scale", item.scale());
+        view.put("required", item.required());
+        view.put("pattern", item.pattern());
+        view.put("enumValues", item.enumValues().stream()
+                .map(value -> Map.of("code", value.code(), "label", value.label()))
+                .toList());
+        view.put("sensitivity", item.sensitivity().name());
+        view.put("status", item.status().name());
+        return view;
     }
 
     private String entity(String uri) {

@@ -24,6 +24,8 @@ spring:
           resource: true
           tool: true
           prompt: true
+          # completion/complete is served by McpCompletionRegistry; keep the capability explicit.
+          completion: true
 
 dcc:
   security:

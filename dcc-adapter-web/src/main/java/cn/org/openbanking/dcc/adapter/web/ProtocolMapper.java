@@ -207,7 +207,8 @@ public final class ProtocolMapper {
     public DdlScriptResponse ddlScript(DdlScript script) {
         return new DdlScriptResponse(script.scriptVersion(), script.description(), script.applicationCode(),
                 script.targetRef(), script.entityCode(), script.fromVersion(), script.toVersion(),
-                script.dialectCode(), script.script(), script.checksum(), script.createdAt());
+                script.dialectCode(), script.script(), script.checksum(), script.requiresReview(),
+                script.createdAt());
     }
 
     public ExportCatalogResponse exportCatalog(ExportUseCase.Catalog catalog) {
